@@ -1,0 +1,64 @@
+from fastapi import FastAPI, Response, status, HTTPException, Depends, APIRouter
+from sqlalchemy.orm import Session
+from typing import List, Optional
+from sqlalchemy import func
+from .. import models, schemas
+from ..database import get_db
+
+router = APIRouter(prefix="/questions", tags=['Questions'])
+
+@router.get("/", response_model=List[schemas.Question])
+def get_questions(db: Session = Depends(get_db), limit: int = 10, skip: int = 0, search: Optional[str] = ""):
+  questions = db.query(models.Question).filter(models.Question.title.contains(search)).limit(limit).offset(skip).all()
+  return questions
+
+
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Question)
+def create_questions(question: schemas.QuestionCreate, db: Session = Depends(get_db)):
+  new_question = models.Question(**question.model_dump())
+
+  db.add(new_question)
+  db.commit()
+  db.refresh(new_question)
+
+  return new_question
+
+
+@router.get("/{id}", response_model=schemas.Question)
+def get_question(id: int, db: Session = Depends(get_db)):
+  question = db.query(models.Question).filter(models.Question.id == id).first()
+
+  if not question:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"question with id: {id} was not found")
+
+  return question
+
+@router.put("/{id}", response_model=schemas.Question)
+def update_question(id: int, updated_question: schemas.QuestionCreate, db: Session = Depends(get_db)):
+  question_query = db.query(models.Question).filter(models.Question.id == id)
+
+  question = question_query.first()
+
+  if question == None:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"question with id: {id} does not exist")
+
+  question_query.update(updated_question.model_dump(), synchronize_session=False)
+
+  db.commit()
+
+  return question_query.first()
+
+
+@router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_question(id: int, db: Session = Depends(get_db)):
+  question_query = db.query(models.Question).filter(models.Question.id == id)
+
+  question = question_query.first()
+
+  if question == None:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"question with id: {id} does not exist")
+
+  question_query.delete(synchronize_session=False)
+  db.commit()
+
+  return Response(status_code=status.HTTP_204_NO_CONTENT)
