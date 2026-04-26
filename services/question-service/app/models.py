@@ -15,4 +15,13 @@ class Question(Base):
   tags = Column(ARRAY(Integer), nullable=False)
   # user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
   created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'))
-  updated_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'))
+  updated_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'), onupdate=text('now()'))
+
+class Tag(Base):
+  __tablename__ = "tags"
+
+  id = Column(Integer, primary_key=True, nullable=False)
+  name = Column(Text, nullable=False)
+  description = Column(Text, nullable=False)
+  created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'))
+  updated_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'), onupdate=text('now()'))

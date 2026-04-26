@@ -14,7 +14,7 @@ def get_questions(db: Session = Depends(get_db), limit: int = 10, skip: int = 0,
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Question)
-def create_questions(question: schemas.QuestionCreate, db: Session = Depends(get_db)):
+def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db)):
   new_question = models.Question(**question.model_dump())
 
   db.add(new_question)
@@ -34,7 +34,7 @@ def get_question(id: int, db: Session = Depends(get_db)):
   return question
 
 @router.put("/{id}", response_model=schemas.Question)
-def update_question(id: int, updated_question: schemas.QuestionCreate, db: Session = Depends(get_db)):
+def update_question(id: int, updated_question: schemas.QuestionUpdate, db: Session = Depends(get_db)):
   question_query = db.query(models.Question).filter(models.Question.id == id)
 
   question = question_query.first()

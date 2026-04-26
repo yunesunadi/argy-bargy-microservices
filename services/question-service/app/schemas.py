@@ -11,6 +11,8 @@ class QuestionBase(BaseModel):
 class QuestionCreate(QuestionBase):
   pass
 
+class QuestionUpdate(QuestionBase):
+  pass
 
 class Question(QuestionBase):
   id: int
@@ -19,3 +21,22 @@ class Question(QuestionBase):
 
   class Config:
     from_attributes = True
+
+class TagBase(BaseModel):
+  name: str
+  description: str
+
+class TagCreate(TagBase):
+  pass
+
+class TagUpdate(TagBase):
+  pass
+
+class Tag(TagBase):
+  id: int
+  created_at: datetime
+  updated_at: datetime
+
+  class Config:
+    from_attributes = True
+  

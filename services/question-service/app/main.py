@@ -3,6 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from . import models
 from .database import engine
 from .routers import question
+from .routers import tag
 from .config import settings
 
 
@@ -19,6 +20,7 @@ app.add_middleware(
 )
 
 app.include_router(question.router)
+app.include_router(tag.router)
 
 @app.get("/")
 def root():
