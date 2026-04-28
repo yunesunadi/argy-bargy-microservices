@@ -28,6 +28,7 @@ pydantic-settings==2.13.1
 pydantic_core==2.46.1
 Pygments==2.20.0
 python-dotenv==1.2.2
+python-jose==3.5.0
 python-multipart==0.0.26
 PyYAML==6.0.3
 rich==15.0.0

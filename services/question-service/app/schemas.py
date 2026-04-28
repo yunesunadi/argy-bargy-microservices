@@ -16,6 +16,7 @@ class QuestionUpdate(QuestionBase):
 
 class Question(QuestionBase):
   id: int
+  author_id: int
   created_at: datetime
   updated_at: datetime
 

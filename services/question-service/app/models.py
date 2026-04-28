@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, Text
+from sqlalchemy import Column, Integer, Text
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.sql.expression import text
 from sqlalchemy.sql.sqltypes import TIMESTAMP
@@ -13,7 +13,7 @@ class Question(Base):
   title = Column(Text, nullable=False)
   body = Column(Text, nullable=False)
   tags = Column(ARRAY(Integer), nullable=False)
-  # user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+  author_id = Column(Integer, nullable=False)
   created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'))
   updated_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'), onupdate=text('now()'))
 

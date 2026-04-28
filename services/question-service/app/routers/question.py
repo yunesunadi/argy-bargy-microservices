@@ -1,9 +1,10 @@
-from fastapi import FastAPI, Response, status, HTTPException, Depends, APIRouter
+from fastapi import Response, status, HTTPException, Depends, APIRouter
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from sqlalchemy import func
 from .. import models, schemas
 from ..database import get_db
+from ..oauth2 import get_current_user_id
+from ..clients.user_client import fetch_user
 
 router = APIRouter(prefix="/questions", tags=['Questions'])
 
@@ -14,8 +15,9 @@ def get_questions(db: Session = Depends(get_db), limit: int = 10, skip: int = 0,
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Question)
-def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db)):
-  new_question = models.Question(**question.model_dump())
+def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
+  fetch_user(author_id)
+  new_question = models.Question(author_id=author_id, **question.model_dump())
 
   db.add(new_question)
   db.commit()
