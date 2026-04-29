@@ -3,6 +3,7 @@ from datetime import datetime
 
 class AnswerBase(BaseModel):
   body: str
+  question_id: int
 
 class AnswerCreate(AnswerBase):
   pass
@@ -12,6 +13,7 @@ class AnswerUpdate(AnswerBase):
 
 class Answer(AnswerBase):
   id: int
+  author_id: int
   created_at: datetime
   updated_at: datetime
 

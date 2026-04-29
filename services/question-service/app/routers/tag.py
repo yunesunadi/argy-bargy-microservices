@@ -48,17 +48,8 @@ def update_tag(id: int, updated_tag: schemas.TagUpdate, db: Session = Depends(ge
 
   return tag_query.first()
 
-
-@router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_tag(id: int, db: Session = Depends(get_db)):
-  tag_query = db.query(models.Tag).filter(models.Tag.id == id)
-
-  tag = tag_query.first()
-
-  if tag == None:
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"tag with id: {id} does not exist")
-
-  tag_query.delete(synchronize_session=False)
-  db.commit()
-
-  return Response(status_code=status.HTTP_204_NO_CONTENT)
+def get_tags_for_question(question: models.Question, db: Session) -> List[schemas.Tag]:
+  ids = list(question.tags) if question.tags is not None else []
+  if not ids:
+    return []
+  return db.query(models.Tag).filter(models.Tag.id.in_(ids)).all()

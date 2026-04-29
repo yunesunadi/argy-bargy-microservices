@@ -1,21 +1,32 @@
-from fastapi import FastAPI, Response, status, HTTPException, Depends, APIRouter
+from fastapi import Response, status, HTTPException, Depends, APIRouter
 from sqlalchemy.orm import Session
 from typing import List, Optional
-from sqlalchemy import func
 from .. import models, schemas
 from ..database import get_db
+from ..oauth2 import get_current_user_id
+from ..clients.user_client import fetch_user
 
 router = APIRouter(prefix="/answers", tags=['Answers'])
 
 @router.get("/", response_model=List[schemas.Answer])
-def get_answers(db: Session = Depends(get_db), limit: int = 10, skip: int = 0, search: Optional[str] = ""):
-  answers = db.query(models.Answer).filter(models.Answer.body.contains(search)).limit(limit).offset(skip).all()
+def get_answers(
+  db: Session = Depends(get_db),
+  limit: int = 10,
+  skip: int = 0,
+  search: Optional[str] = "",
+  question_id: Optional[int] = None,
+):
+  q = db.query(models.Answer).filter(models.Answer.body.contains(search))
+  if question_id is not None:
+    q = q.filter(models.Answer.question_id == question_id)
+  answers = q.limit(limit).offset(skip).all()
   return answers
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Answer)
-def create_answer(answer: schemas.AnswerCreate, db: Session = Depends(get_db)):
-  new_answer = models.Answer(**answer.model_dump())
+def create_answer(answer: schemas.AnswerCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
+  fetch_user(author_id)
+  new_answer = models.Answer(author_id=author_id, **answer.model_dump())
 
   db.add(new_answer)
   db.commit()

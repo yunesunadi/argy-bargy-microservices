@@ -10,6 +10,7 @@ class Settings(BaseSettings):
   algorithm: str
 
   user_service_base_url: str
+  answer_service_base_url: str
 
   class Config:
     env_file = ".env"
