@@ -1,6 +1,6 @@
-from fastapi import Response, status, HTTPException, Depends, APIRouter
+from fastapi import Response, status, HTTPException, Depends, APIRouter, Query
 from sqlalchemy.orm import Session
-from typing import List, Optional
+from typing import List, Optional, Dict
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
@@ -22,6 +22,24 @@ def get_answers(
   answers = q.limit(limit).offset(skip).all()
   return answers
 
+@router.get("/info_by_question_ids", response_model=Dict[int, schemas.AnswerInfo])
+def get_answers_info_by_question_ids(
+  db: Session = Depends(get_db),
+  question_ids: List[int] = Query(default=[]),
+):
+  if len(question_ids) == 0:
+    return {}
+
+  answers = db.query(models.Answer).filter(models.Answer.question_id.in_(question_ids)).all()
+
+  response = {
+    question_id: schemas.AnswerInfo(
+      question_id=question_id,
+      answers_count=len([answer for answer in answers if answer.question_id == question_id])
+    ) for question_id in question_ids
+  }
+
+  return response
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Answer)
 def create_answer(answer: schemas.AnswerCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):

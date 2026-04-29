@@ -24,19 +24,14 @@ class TagCreate(TagBase):
 class TagUpdate(TagBase):
   pass
 
+class TagInfo(BaseModel):
+  id: int
+  name: str
+  description: str
+
+
 class Tag(TagBase):
   id: int
-  created_at: datetime
-  updated_at: datetime
-
-  class Config:
-    from_attributes = True
-
-class Answer(BaseModel):
-  id: int
-  body: str
-  question_id: int
-  author_id: int
   created_at: datetime
   updated_at: datetime
 
@@ -46,8 +41,7 @@ class Answer(BaseModel):
 class Question(QuestionBase):
   id: int
   author_id: int
-  answers: List[Answer]
-  tags: List[Tag]
+  tags: List[TagInfo]
   created_at: datetime
   updated_at: datetime
 

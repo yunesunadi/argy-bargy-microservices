@@ -5,7 +5,6 @@ from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
 from ..clients.user_client import fetch_user
-from ..clients.answer_client import fetch_answers_for_question
 from ..routers.tag import get_tags_for_question
 
 router = APIRouter(prefix="/questions", tags=['Questions'])
@@ -15,7 +14,6 @@ def get_questions(db: Session = Depends(get_db), limit: int = 10, skip: int = 0,
   questions = db.query(models.Question).filter(models.Question.title.contains(search)).limit(limit).offset(skip).all()
 
   for question in questions:
-    question.answers = fetch_answers_for_question(question.id)
     question.tags = get_tags_for_question(question, db)
 
   return questions
@@ -40,7 +38,6 @@ def get_question(id: int, db: Session = Depends(get_db)):
   if not question:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"question with id: {id} was not found")
 
-  question.answers = fetch_answers_for_question(id)
   question.tags = get_tags_for_question(question, db)
 
   return question

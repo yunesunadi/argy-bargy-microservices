@@ -48,8 +48,21 @@ def update_tag(id: int, updated_tag: schemas.TagUpdate, db: Session = Depends(ge
 
   return tag_query.first()
 
-def get_tags_for_question(question: models.Question, db: Session) -> List[schemas.Tag]:
+def get_tags_for_question(question: models.Question, db: Session) -> List[schemas.TagInfo]:
   ids = list(question.tags) if question.tags is not None else []
+
   if not ids:
     return []
-  return db.query(models.Tag).filter(models.Tag.id.in_(ids)).all()
+  
+  tags = db.query(models.Tag).filter(models.Tag.id.in_(ids)).all()
+
+  result = []
+  
+  for tag in tags:
+    result.append(schemas.TagInfo(
+      id=tag.id,
+      name=tag.name,
+      description=tag.description,
+    ))
+  
+  return result

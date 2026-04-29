@@ -19,3 +19,7 @@ class Answer(AnswerBase):
 
   class Config:
     from_attributes = True
+
+class AnswerInfo(BaseModel):
+  question_id: int
+  answers_count: int
