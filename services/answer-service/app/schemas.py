@@ -23,3 +23,15 @@ class Answer(AnswerBase):
 class AnswerInfo(BaseModel):
   question_id: int
   answers_count: int
+
+class RightAnswerCreate(BaseModel):
+  answer_id: int
+
+class RightAnswer(RightAnswerCreate):
+  id: int
+  user_id: int
+  created_at: datetime
+  updated_at: datetime
+
+  class Config:
+    from_attributes = True

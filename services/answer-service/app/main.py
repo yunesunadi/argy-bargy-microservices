@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from . import models
 from .database import engine
-from .routers import answer
+from .routers import answer, right_answer
 from .config import settings
 
 app = FastAPI()
@@ -18,6 +18,7 @@ app.add_middleware(
 )
 
 app.include_router(answer.router)
+app.include_router(right_answer.router)
 
 @app.get("/")
 def root():

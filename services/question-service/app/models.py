@@ -23,5 +23,6 @@ class Tag(Base):
   id = Column(Integer, primary_key=True, nullable=False)
   name = Column(Text, nullable=False)
   description = Column(Text, nullable=False)
+  user_id = Column(Integer, nullable=False)
   created_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'))
   updated_at = Column(TIMESTAMP(timezone=True), nullable=False, server_default=text('now()'), onupdate=text('now()'))

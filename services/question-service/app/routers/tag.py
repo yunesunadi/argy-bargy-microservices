@@ -4,6 +4,8 @@ from typing import List, Optional
 from sqlalchemy import func
 from .. import models, schemas
 from ..database import get_db
+from ..oauth2 import get_current_user_id
+from ..clients.user_client import fetch_user
 
 router = APIRouter(prefix="/tags", tags=['Tags'])
 
@@ -14,8 +16,9 @@ def get_tags(db: Session = Depends(get_db), limit: int = 10, skip: int = 0, sear
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Tag)
-def create_tag(tag: schemas.TagCreate, db: Session = Depends(get_db)):
-  new_tag = models.Tag(**tag.model_dump())
+def create_tag(tag: schemas.TagCreate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
+  fetch_user(user_id)
+  new_tag = models.Tag(user_id=user_id, **tag.model_dump())
 
   db.add(new_tag)
   db.commit()
