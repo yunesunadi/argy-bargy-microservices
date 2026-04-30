@@ -23,6 +23,7 @@ class Answer(AnswerBase):
 class AnswerInfo(BaseModel):
   question_id: int
   answers_count: int
+  has_right_answer: bool
 
 class RightAnswerCreate(BaseModel):
   answer_id: int

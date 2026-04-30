@@ -31,11 +31,13 @@ def get_answers_info_by_question_ids(
     return {}
 
   answers = db.query(models.Answer).filter(models.Answer.question_id.in_(question_ids)).all()
+  right_answers = db.query(models.RightAnswer).all()
 
   response = {
     question_id: schemas.AnswerInfo(
       question_id=question_id,
-      answers_count=len([answer for answer in answers if answer.question_id == question_id])
+      answers_count=len([answer for answer in answers if answer.question_id == question_id]),
+      has_right_answer=len([right_answer for answer in answers if answer.question_id == question_id for right_answer in right_answers if right_answer.answer_id == answer.id]) > 0
     ) for question_id in question_ids
   }
 

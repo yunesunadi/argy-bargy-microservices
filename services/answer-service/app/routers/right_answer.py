@@ -9,8 +9,8 @@ from ..clients.user_client import fetch_user
 router = APIRouter(prefix="/right_answers", tags=['Right Answers'])
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.RightAnswer)
-def create_right_answer(answer_id: int, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
+def create_right_answer(answer_id: int, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
+  fetch_user(user_id)
 
   answer = db.query(models.Answer).filter(models.Answer.id == answer_id).first()
   if not answer:
@@ -20,10 +20,24 @@ def create_right_answer(answer_id: int, db: Session = Depends(get_db), author_id
   if right_answer:
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Right answer with id {answer_id} already exists")
 
-  new_right_answer = models.RightAnswer(answer_id=answer_id, user_id=author_id)
+  new_right_answer = models.RightAnswer(answer_id=answer_id, user_id=user_id)
 
   db.add(new_right_answer)
   db.commit()
   db.refresh(new_right_answer)
 
   return new_right_answer
+
+@router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_right_answer(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
+  fetch_user(user_id)
+
+  right_answer = db.query(models.RightAnswer).filter(models.RightAnswer.id == id, models.RightAnswer.user_id == user_id).first()
+  
+  if not right_answer:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Right answer with id {id} and user id {user_id} does not exist")
+
+  db.delete(right_answer)
+  db.commit()
+
+  return Response(status_code=status.HTTP_204_NO_CONTENT)
