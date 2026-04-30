@@ -37,13 +37,17 @@ def get_tag(id: int, db: Session = Depends(get_db)):
   return tag
 
 @router.put("/{id}", response_model=schemas.Tag)
-def update_tag(id: int, updated_tag: schemas.TagUpdate, db: Session = Depends(get_db)):
+def update_tag(id: int, updated_tag: schemas.TagUpdate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
+  fetch_user(user_id)
   tag_query = db.query(models.Tag).filter(models.Tag.id == id)
 
   tag = tag_query.first()
 
   if tag == None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"tag with id: {id} does not exist")
+
+  if tag.user_id != user_id:
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not the owner of this tag")
 
   tag_query.update(updated_tag.model_dump(), synchronize_session=False)
 

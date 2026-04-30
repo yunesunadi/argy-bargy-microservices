@@ -34,6 +34,9 @@ def delete_bookmark(id: int, db: Session = Depends(get_db), user_id: int = Depen
   if not bookmark:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Bookmark with id {id} and user id {user_id} does not exist")
 
+  if bookmark.user_id != user_id:
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not the owner of this bookmark")
+
   db.delete(bookmark)
   db.commit()
 

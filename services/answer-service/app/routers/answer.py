@@ -65,13 +65,17 @@ def get_answer(id: int, db: Session = Depends(get_db)):
   return answer
 
 @router.put("/{id}", response_model=schemas.Answer)
-def update_answer(id: int, updated_answer: schemas.AnswerUpdate, db: Session = Depends(get_db)):
+def update_answer(id: int, updated_answer: schemas.AnswerUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
+  fetch_user(author_id)
   answer_query = db.query(models.Answer).filter(models.Answer.id == id)
 
   answer = answer_query.first()
 
   if answer == None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"answer with id: {id} does not exist")
+
+  if answer.author_id != author_id:
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not the author of this answer")
 
   answer_query.update(updated_answer.model_dump(), synchronize_session=False)
 
@@ -81,13 +85,17 @@ def update_answer(id: int, updated_answer: schemas.AnswerUpdate, db: Session = D
 
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_answer(id: int, db: Session = Depends(get_db)):
+def delete_answer(id: int, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
+  fetch_user(author_id)
   answer_query = db.query(models.Answer).filter(models.Answer.id == id)
 
   answer = answer_query.first()
 
   if answer == None:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"answer with id: {id} does not exist")
+
+  if answer.author_id != author_id:
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You are not the author of this answer")
 
   answer_query.delete(synchronize_session=False)
   db.commit()
