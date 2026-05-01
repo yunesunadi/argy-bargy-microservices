@@ -5,23 +5,21 @@ from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
 from ..clients.user_client import fetch_user
+from ..enums import EntityType
 
 router = APIRouter(prefix="/comments", tags=['Comments'])
 
 @router.get("/", response_model=List[schemas.Comment])
 def get_comments(
   db: Session = Depends(get_db),
-  limit: int = 10,
-  skip: int = 0,
-  entity: str = None,
+  limit: Optional[int] = None,
+  skip: Optional[int] = None,
+  entity: EntityType = None,
   entity_id: int = None,
 ):
   if entity is None or entity_id is None:
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity or entity_id is missing")
   
-  if entity not in ["answer", "question"]:
-    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity must be either answer or question")
-
   q = db.query(models.Comment).filter(models.Comment.entity == entity, models.Comment.entity_id == entity_id)
 
   comments = q.limit(limit).offset(skip).all()

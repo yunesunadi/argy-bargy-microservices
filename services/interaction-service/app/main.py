@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from . import models
 from .database import engine
-from .routers import bookmark, comment
+from .routers import bookmark, comment, vote
 from .config import settings
 
 app = FastAPI()
@@ -19,6 +19,7 @@ app.add_middleware(
 
 app.include_router(bookmark.router)
 app.include_router(comment.router)
+app.include_router(vote.router)
 
 @app.get("/")
 def root():

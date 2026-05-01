@@ -11,14 +11,15 @@ router = APIRouter(prefix="/answers", tags=['Answers'])
 @router.get("/", response_model=List[schemas.Answer])
 def get_answers(
   db: Session = Depends(get_db),
-  limit: int = 10,
-  skip: int = 0,
+  limit: Optional[int] = None,
+  skip: Optional[int] = None,
   search: Optional[str] = "",
-  question_id: Optional[int] = None,
+  question_id: int = None,
 ):
-  q = db.query(models.Answer).filter(models.Answer.body.contains(search))
-  if question_id is not None:
-    q = q.filter(models.Answer.question_id == question_id)
+  if question_id is None:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="question id is required")
+
+  q = db.query(models.Answer).filter(models.Answer.body.contains(search)).filter(models.Answer.question_id == question_id)
   answers = q.limit(limit).offset(skip).all()
   return answers
 
@@ -28,7 +29,7 @@ def get_answers_info_by_question_ids(
   question_ids: List[int] = Query(default=[]),
 ):
   if len(question_ids) == 0:
-    return {}
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="question ids are required")
 
   answers = db.query(models.Answer).filter(models.Answer.question_id.in_(question_ids)).all()
   right_answers = db.query(models.RightAnswer).all()

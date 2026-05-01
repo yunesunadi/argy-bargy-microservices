@@ -10,7 +10,12 @@ from ..routers.tag import get_tags_for_question
 router = APIRouter(prefix="/questions", tags=['Questions'])
 
 @router.get("/", response_model=List[schemas.Question])
-def get_questions(db: Session = Depends(get_db), limit: int = 10, skip: int = 0, search: Optional[str] = ""):
+def get_questions(
+  db: Session = Depends(get_db), 
+  limit: Optional[int] = None, 
+  skip: Optional[int] = None, 
+  search: Optional[str] = ""
+):
   questions = db.query(models.Question).filter(models.Question.title.contains(search)).limit(limit).offset(skip).all()
 
   for question in questions:

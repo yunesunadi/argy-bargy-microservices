@@ -10,7 +10,12 @@ from ..clients.user_client import fetch_user
 router = APIRouter(prefix="/tags", tags=['Tags'])
 
 @router.get("/", response_model=List[schemas.Tag])
-def get_tags(db: Session = Depends(get_db), limit: int = 10, skip: int = 0, search: Optional[str] = ""):
+def get_tags(
+  db: Session = Depends(get_db), 
+  limit: Optional[int] = None, 
+  skip: Optional[int] = None, 
+  search: Optional[str] = ""
+):
   tags = db.query(models.Tag).filter(models.Tag.name.contains(search)).limit(limit).offset(skip).all()
   return tags
 
