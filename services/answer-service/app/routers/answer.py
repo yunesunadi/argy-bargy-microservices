@@ -36,13 +36,18 @@ def get_answers_info_by_question_ids(
 
   response = {
     question_id: schemas.AnswerInfo(
-      question_id=question_id,
       answers_count=len([answer for answer in answers if answer.question_id == question_id]),
       has_right_answer=len([right_answer for answer in answers if answer.question_id == question_id for right_answer in right_answers if right_answer.answer_id == answer.id]) > 0
     ) for question_id in question_ids
   }
 
   return response
+
+@router.get("/question_ids_with_no_right_answer", response_model=List[int])
+def get_question_ids_with_no_right_answer(db: Session = Depends(get_db)):
+  answers = db.query(models.Answer).all()
+  right_answers = db.query(models.RightAnswer).all()
+  return [answer.question_id for answer in answers if len([right_answer for right_answer in right_answers if right_answer.answer_id == answer.id]) == 0]
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Answer)
 def create_answer(answer: schemas.AnswerCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):

@@ -55,3 +55,10 @@ class Vote(VoteBase):
 
   class Config:
     from_attributes = True
+
+class VoteInfo(BaseModel):
+  upvotes_count: int
+  downvotes_count: int
+
+class BookmarkInfo(BaseModel):
+  bookmarks_count: int

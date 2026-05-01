@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, EmailStr
 from datetime import datetime
 from typing import List
 
@@ -43,6 +43,16 @@ class Question(QuestionBase):
   id: int
   author_id: int
   tags: List[TagInfo]
+  created_at: datetime
+  updated_at: datetime
+
+  class Config:
+    from_attributes = True
+
+class QuestionResponse(QuestionBase):
+  id: int
+  author_id: int
+  tags: List[int]
   created_at: datetime
   updated_at: datetime
 

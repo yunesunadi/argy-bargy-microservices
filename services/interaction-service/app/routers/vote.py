@@ -1,9 +1,12 @@
 from fastapi import Response, status, HTTPException, Depends, APIRouter, Query
+from sqlalchemy import func, case
 from sqlalchemy.orm import Session
+from typing import List, Dict
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
 from ..clients.user_client import fetch_user
+from ..enums import EntityType, VoteType
 
 router = APIRouter(prefix="/votes", tags=['Votes'])
 
@@ -40,3 +43,43 @@ def delete_vote(id: int, db: Session = Depends(get_db), user_id: int = Depends(g
   db.commit()
 
   return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+@router.get("/info_by_entity_ids", response_model=Dict[EntityType, Dict[int, schemas.VoteInfo]])
+def get_votes_info_by_entity_ids(entity: EntityType, entity_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
+
+  if entity is None or len(entity_ids) == 0:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity or entity_ids are missing")
+
+  votes = (
+    db.query(
+      models.Vote.entity_id,
+      func.sum(case((models.Vote.type == VoteType.UP, 1), else_=0)).label("upvotes"),
+      func.sum(case((models.Vote.type == VoteType.DOWN, 1), else_=0)).label("downvotes"),
+    )
+    .filter(
+      models.Vote.entity == entity,
+      models.Vote.entity_id.in_(entity_ids)
+    )
+    .group_by(models.Vote.entity_id)
+    .all()
+  )
+  
+  vote_map = {
+    vote.entity_id: schemas.VoteInfo(
+      upvotes_count=vote.upvotes or 0,
+      downvotes_count=vote.downvotes or 0
+    )
+    for vote in votes
+  }
+
+  response = {
+    entity.value: {
+      entity_id: vote_map.get(
+        entity_id,
+        schemas.VoteInfo(upvotes_count=0, downvotes_count=0)
+      )
+      for entity_id in entity_ids
+    }
+  }
+
+  return response

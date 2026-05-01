@@ -8,6 +8,22 @@ from ..clients.user_client import fetch_user
 
 router = APIRouter(prefix="/bookmarks", tags=['Bookmarks'])
 
+@router.get("/info_by_question_ids", response_model=Dict[int, schemas.BookmarkInfo])
+def get_bookmarks_info_by_question_ids(question_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
+
+  if len(question_ids) == 0:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="question ids are required")
+
+  bookmarks = db.query(models.Bookmark).filter(models.Bookmark.question_id.in_(question_ids)).all()
+
+  response = {
+    question_id: schemas.BookmarkInfo(
+      bookmarks_count=len([bookmark for bookmark in bookmarks if bookmark.question_id == question_id])
+    ) for question_id in question_ids
+  }
+
+  return response
+
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Bookmark)
 def create_bookmark(question_id: int, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
   fetch_user(user_id)

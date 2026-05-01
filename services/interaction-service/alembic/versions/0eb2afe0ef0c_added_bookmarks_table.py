@@ -22,7 +22,7 @@ def upgrade() -> None:
     op.create_table(
         'bookmarks', 
         sa.Column('id', sa.Integer(), nullable=False, primary_key=True),
-        sa.Column('question_id', sa.Integer(), nullable=False, unique=True),
+        sa.Column('question_id', sa.Integer(), nullable=False),
         sa.Column('user_id', sa.Integer(), nullable=False),
         sa.Column('created_at', sa.TIMESTAMP(timezone=True), nullable=False, server_default=sa.text('NOW()')),
         sa.Column('updated_at', sa.TIMESTAMP(timezone=True), nullable=False, server_default=sa.text('NOW()')),

@@ -1,4 +1,4 @@
-from fastapi import Response, status, HTTPException, Depends, APIRouter
+from fastapi import Query, Response, status, HTTPException, Depends, APIRouter
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from .. import models, schemas
@@ -16,15 +16,32 @@ def get_questions(
   skip: Optional[int] = None, 
   search: Optional[str] = ""
 ):
-  questions = db.query(models.Question).filter(models.Question.title.contains(search)).limit(limit).offset(skip).all()
+  questions = db.query(models.Question).filter(models.Question.title.contains(search)).limit(limit).offset(skip).order_by(models.Question.created_at.desc()).all()
 
   for question in questions:
     question.tags = get_tags_for_question(question, db)
 
   return questions
 
+@router.get("/unanswered", response_model=List[schemas.Question])
+def get_unanswered_questions(
+  db: Session = Depends(get_db), 
+  limit: Optional[int] = None, 
+  skip: Optional[int] = None, 
+  search: Optional[str] = "",
+  ids: List[int] = Query(default=[])
+):
+  if len(ids) == 0:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ids are required")
 
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Question)
+  questions = db.query(models.Question).filter(models.Question.title.contains(search)).filter(models.Question.id.in_(ids)).limit(limit).offset(skip).order_by(models.Question.created_at.desc()).all()
+
+  for question in questions:
+    question.tags = get_tags_for_question(question, db)
+
+  return questions
+
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.QuestionResponse)
 def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
   fetch_user(author_id)
   new_question = models.Question(author_id=author_id, **question.model_dump())
@@ -47,7 +64,7 @@ def get_question(id: int, db: Session = Depends(get_db)):
 
   return question
 
-@router.put("/{id}", response_model=schemas.Question)
+@router.put("/{id}", response_model=schemas.QuestionResponse)
 def update_question(id: int, updated_question: schemas.QuestionUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
   fetch_user(author_id)
   question_query = db.query(models.Question).filter(models.Question.id == id)
