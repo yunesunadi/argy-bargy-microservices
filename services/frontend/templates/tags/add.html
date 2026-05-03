@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/">Home</a></li>
+    <li class="breadcrumb-item"><a href="/tags">Tags</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Add</li>
+  </ol>
+</nav>
+
+<h3 class="mb-3">Create a public tag</h3>
+
+<div class="card bg-light">
+  <div class="card-body">
+    <form method="post" id="my-form">
+      <div class="mb-3">
+        <label class="fw-bold">Name</label>
+        <input type="text" name="name" class="form-control">
+      </div>
+      <div class="mb-3">
+        <label class="fw-bold">Description</label>
+        <textarea name="description" class="form-control" rows="5"></textarea>
+      </div>
+    </form>
+  </div>
+</div>
+
+<input type="submit" value="Add Tag" class="btn btn-primary mt-3" form="my-form">
+
+{% endblock %}

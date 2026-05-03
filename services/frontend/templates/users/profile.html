@@ -1,0 +1,133 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+{% if is_own_profile %}
+{% set active_top = 'profile' %}
+{% include '_top_tabs.html' %}
+{% else %}
+<h4 class="mb-3">Profile</h4>
+{% endif %}
+
+<div class="row mb-4">
+  <div class="col-md-4 col-xl-3">
+    <img src="{{ url_for('static', path='images/' + user.image if user.image else 'default.jpg') }}" class="d-block mx-auto bg-light border rounded p-2" width="200" height="200">
+  </div>
+  
+  <div class="col-md-5 col-xl-6 mt-3 mt-md-0">
+    <h5 class="fw-bold">{{ user.name }}</h5>
+    {% if user.position %}
+    <h6 class="text-secondary">{{ user.position }}</h6>
+    {% endif %}
+    <div>
+      {% if user.about_me %}
+      {{ user.about_me | safe }}
+      {% else %}
+      <p class="text-secondary">Apparently, this user prefers to keep an air of mystery about them.</p>
+      {% endif %}
+    </div>
+  </div>
+  
+  <div class="col-md-3 col-xl-3 mt-3 mt-md-0">
+    <div class="d-flex gap-4 mb-3">
+      <div>
+        <h5 class="fw-bold  mb-0">{{ user.question_count }}</h5>
+        <small>{% if user.question_count == 1 %}question{% else %}questions{% endif %}</small>
+      </div>
+      <div>
+        <h5 class="fw-bold mb-0">{{ user.answer_count }}</h5>
+        <small>{% if user.answer_count == 1 %}answer{% else %}answers{% endif %}</small>
+      </div>
+    </div>
+    
+    <table class="small">
+      {% if user.location %}
+      <tr>
+        <td class="pe-2"><i class="fa-solid fa-location-dot"></i></td>
+        <td>{{ user.location }}</td>
+      </tr>
+      {% endif %}
+      {% if user.x %}
+      <tr>
+        <td class="pe-2"><i class="fa-brands fa-x-twitter"></i></td>
+        <td><a href="https://x.com/{{ user.x }}" class="text-decoration-none">{{ user.x }}</a></td>
+      </tr>
+      {% endif %}
+      {% if user.github %}
+      <tr>
+        <td class="pe-2"><i class="fa-brands fa-github"></i></td>
+        <td><a href="https://github.com/{{ user.github }}" class="text-decoration-none">{{ user.github }}</a></td>
+      </tr>
+      {% endif %}
+      {% if user.website %}
+      <tr>
+        <td class="pe-2"><i class="fa-solid fa-link"></i></td>
+        <td><a href="{{ user.website }}" class="text-decoration-none">{{ user.website }}</a></td>
+      </tr>
+      {% endif %}
+      <tr>
+        <td class="pe-2"><i class="fa-solid fa-clock-rotate-left"></i></td>
+        <td>Member since {{ user.created_at.strftime('%B %Y') }}</td>
+      </tr>
+    </table>
+  </div>
+</div>
+
+{% set active_tab = 'summary' %}
+{% include '_content_tabs.html' %}
+
+{% set base_url = '/user' if is_own_profile else '/users/view/' ~ user.id %}
+
+<div class="row">
+  <!-- Questions -->
+  <div class="col-sm-6">
+    <h6 class="fw-bold">
+      <a href="{{ base_url }}/questions" class="text-decoration-none">Questions</a>
+      <span class="text-muted fw-normal">({{ user.question_count }})</span>
+    </h6>
+    <hr>
+    {% for question in questions %}
+    <div class="d-flex align-items-center mb-2">
+      <div 
+        class="border {% if question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 me-2 small" 
+        title="{% if question.has_right_answer %}Has accepted answer{% else %}Vote count{% endif %}"
+      >
+        {{ question.upvotes_count - question.downvotes_count }}
+      </div>
+      <a class="text-decoration-none text-truncate" href="/questions/detail/{{ question.id }}">
+        {{ question.title }}
+      </a>
+    </div>
+    {% endfor %}
+    {% if user.question_count > 5 %}
+    <a href="{{ base_url }}/questions" class="text-decoration-none">View more &raquo;</a>
+    {% endif %}
+  </div>
+  
+  <!-- Answers -->
+  <div class="col-sm-6 mt-4 mt-sm-0">
+    <h6 class="fw-bold">
+      <a href="{{ base_url }}/answers" class="text-decoration-none">Answers</a>
+      <span class="text-muted fw-normal">({{ user.answer_count }})</span>
+    </h6>
+    <hr>
+    {% for answer in answers %}
+    <div class="d-flex align-items-center mb-2">
+      <div 
+        class="border {% if answer.is_accepted %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 me-2 small"
+        title="{% if answer.is_accepted %}Accepted answer{% else %}Vote count{% endif %}"
+      >
+        {{ answer.upvotes_count - answer.downvotes_count }}
+      </div>
+      <a class="text-decoration-none text-truncate" href="/questions/detail/{{ answer.question_id }}#ans{{ answer.id }}">
+        {{ answer.question.title }}
+      </a>
+    </div>
+    {% endfor %}
+    {% if user.answer_count > 5 %}
+    <a href="{{ base_url }}/answers" class="text-decoration-none">View more &raquo;</a>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

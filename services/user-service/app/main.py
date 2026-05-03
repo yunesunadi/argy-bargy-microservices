@@ -5,7 +5,7 @@ from .database import engine
 from .routers import user, auth
 from .config import settings
 
-app = FastAPI()
+app = FastAPI(title="Argy-Bargy User Service")
 
 origins = ["*"]
 

@@ -44,8 +44,8 @@ def delete_vote(id: int, db: Session = Depends(get_db), user_id: int = Depends(g
 
   return Response(status_code=status.HTTP_204_NO_CONTENT)
 
-@router.get("/info_by_entity_ids", response_model=Dict[EntityType, Dict[int, schemas.VoteInfo]])
-def get_votes_info_by_entity_ids(entity: EntityType, entity_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
+@router.get("/stats_by_entity_ids", response_model=Dict[EntityType, Dict[int, schemas.VoteInfo]])
+def get_votes_stats_by_entity_ids(entity: EntityType, entity_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
 
   if entity is None or len(entity_ids) == 0:
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity or entity_ids are missing")

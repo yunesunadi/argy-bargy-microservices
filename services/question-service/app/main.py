@@ -7,7 +7,7 @@ from .routers import tag
 from .config import settings
 
 
-app = FastAPI()
+app = FastAPI(title="Argy-Bargy Question Service")
 
 origins = ["*"]
 

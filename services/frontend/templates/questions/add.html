@@ -1,0 +1,53 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/">Home</a></li>
+    <li class="breadcrumb-item"><a href="/questions">Questions</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Add</li>
+  </ol>
+</nav>
+
+<h3 class="mb-3">Ask a public question</h3>
+
+<div class="card bg-light">
+  <div class="card-body">
+    <form method="post" id="my-form">
+      <div class="mb-3">
+        <label>
+          <p class="fw-bold mb-1">Title</p>
+          <p class="small">Be specific and imagine you're asking a question to another person</p>
+        </label>
+        <input type="text" name="title" class="form-control">
+      </div>
+      <div class="mb-3">
+        <label>
+          <p class="fw-bold mb-1">Body</p>
+          <p class="small">Include all the information someone would need to answer your question</p>
+        </label>
+        <textarea name="body" class="form-control summernote-editor" rows="6" placeholder="Describe your question in detail..."></textarea>
+      </div>
+      <div class="mb-3">
+        <label>
+          <p class="fw-bold mb-1">Tags</p>
+          <p class="small">Add up to <b>4 tags</b> to describe what your question is about</p>
+        </label>
+        <div class="tags-input-container" data-tags='{{ tags_json }}'>
+          <ul class="tags-input-list">
+            <input type="text" class="tags-input-field" placeholder="e.g. (python flask)" />
+          </ul>
+          <ul class="tags-input-options"></ul>
+          <input type="hidden" name="tags_json" class="tags-input-hidden" value="[]">
+        </div>
+      </div>
+    </form>
+  </div>
+</div>
+
+<input type="submit" value="Ask Question" class="btn btn-primary mt-3" form="my-form">
+
+<script src="{{ url_for('static', path='js/tags-input.js') }}"></script>
+
+{% endblock %}

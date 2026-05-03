@@ -1,0 +1,61 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/">Home</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Tags</li>
+  </ol>
+</nav>
+
+<div class="row mb-3">
+  <div class="col-lg-10">
+    <h2>Tags</h2>
+    <p>
+      A tag is a keyword or label that categorizes your question with other, similar questions. Using the right tags makes it easier for others to find and answer your question.
+    </p>
+  </div>
+  <div class="col-lg-2 text-end">
+    <a class="btn btn-primary" href="/tags/add">Create Tag</a>
+  </div>
+</div>
+
+<div class="input-group tag-search-input mb-4">
+  <span class="input-group-text">
+    <i class="fa-solid fa-search"></i>
+  </span>
+  <input type="text" placeholder="Filter by tag name" class="search form-control" id="tagSearch">
+</div>
+
+<div class="row" id="tagsList">
+  {% for tag in tags %}
+  <div class="col-sm-6 col-md-4 col-lg-3 tag-card">
+    <div class="card mb-3">
+      <div class="card-body">
+        <a href="/tags/detail/{{ tag.id }}" class="bg-light px-2 py-1 me-1 text-decoration-none rounded">{{ tag.name }}</a>
+        <div class="mt-3 text-muted small">
+          {{ tag.description[:100] }}{% if tag.description | length > 100 %}...{% endif %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+</div>
+
+<script>
+  document.getElementById('tagSearch').addEventListener('input', function () {
+    const searchValue = this.value.toLowerCase();
+    document.querySelectorAll('.tag-card').forEach(function (card) {
+      const tagName = card.querySelector('a').textContent.toLowerCase();
+      if (tagName.includes(searchValue)) {
+        card.style.display = '';
+      } else {
+        card.style.display = 'none';
+      }
+    });
+  });
+</script>
+
+{% endblock %}
+

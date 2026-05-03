@@ -5,7 +5,7 @@ from .database import engine
 from .routers import answer, right_answer
 from .config import settings
 
-app = FastAPI()
+app = FastAPI(title="Argy-Bargy Answer Service")
 
 origins = ["*"]
 

@@ -1,0 +1,50 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+{% if is_own_profile %}
+{% set active_top = 'profile' %}
+{% include '_top_tabs.html' %}
+
+<h4>My Question Upvotes</h4>
+{% else %}
+<h4 class="mb-3">{{ user.name }}'s Question Upvotes</h4>
+{% endif %}
+
+{% set active_tab = 'question-upvotes' %}
+{% include '_content_tabs.html' %}
+
+<p class="text-muted">{{ total }} question upvotes</p>
+
+{% for upvote in upvotes %}
+<div class="d-flex align-items-start mb-3 pb-3 {% if not loop.last %}border-bottom{% endif %}">
+  <div class="text-center me-3" style="min-width: 60px;">
+    <div 
+      class="border {% if upvote.question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 py-1"
+      title="{% if upvote.question.has_right_answer %}Has accepted answer{% else %}Vote count{% endif %}"
+    >
+      {{ upvote.question.upvotes_count - upvote.question.downvotes_count }}
+    </div>
+    <small class="text-muted">votes</small>
+  </div>
+  <div>
+    <a class="text-decoration-none" href="/questions/detail/{{ upvote.question.id }}">
+      {{ upvote.question.title }}
+    </a>
+    <div class="mt-1">
+      {% for tag in upvote.question.tags %}
+      <a href="/tags/detail/{{ tag.id }}" class="text-decoration-none">
+        <span class="badge bg-light text-dark border me-1">{{ tag.name }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="text-muted small mt-2 mb-0">upvoted {{ upvote.created_at | localtime }}</p>
+  </div>
+</div>
+{% endfor %}
+
+<div class="d-flex justify-content-end">
+  {% include '_pagination.html' %}
+</div>
+
+{% endblock %}

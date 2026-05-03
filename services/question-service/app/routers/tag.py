@@ -16,7 +16,14 @@ def get_tags(
   skip: Optional[int] = None, 
   search: Optional[str] = ""
 ):
-  tags = db.query(models.Tag).filter(models.Tag.name.contains(search)).limit(limit).offset(skip).all()
+  tags = (
+    db.query(models.Tag)
+      .filter(models.Tag.name.ilike(f"%{search}%"))
+      .order_by(models.Tag.created_at.desc())
+      .limit(limit)
+      .offset(skip)
+      .all()
+  )
   return tags
 
 

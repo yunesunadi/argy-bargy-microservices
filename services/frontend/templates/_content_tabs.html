@@ -1,0 +1,33 @@
+{% set base_url = '/users/profile' if is_own_profile else '/users/view/' ~ user.id %}
+
+{% set tabs = [
+  ('summary', 'Summary', base_url),
+  ('questions', 'Questions', base_url ~ '/questions'),
+  ('answers', 'Answers', base_url ~ '/answers'),
+  ('question-comments', 'Question Comments', base_url ~ '/question-comments'),
+  ('answer-comments', 'Answer Comments', base_url ~ '/answer-comments'),
+  ('question-upvotes', 'Question Upvotes', base_url ~ '/question-upvotes'),
+  ('question-downvotes', 'Question Downvotes', base_url ~ '/question-downvotes'),
+  ('answer-upvotes', 'Answer Upvotes', base_url ~ '/answer-upvotes'),
+  ('answer-downvotes', 'Answer Downvotes', base_url ~ '/answer-downvotes'),
+  ('bookmarks', 'Bookmarks', base_url ~ '/bookmarks'),
+  ('right-answers', 'Right Answers', base_url ~ '/right-answers')
+] %}
+
+<!-- Mobile: Dropdown -->
+<div class="d-md-none mb-4">
+  <select class="form-select" onchange="window.location.href=this.value">
+    {% for key, label, url in tabs %}
+    <option value="{{ url }}" {% if active_tab == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+</div>
+
+<!-- Desktop: Tabs -->
+<ul class="nav nav-tabs flex-wrap mb-4 d-none d-md-flex">
+  {% for key, label, url in tabs %}
+  <li class="nav-item">
+    <a class="nav-link {% if active_tab == key %}active{% endif %}" href="{{ url }}">{{ label }}</a>
+  </li>
+  {% endfor %}
+</ul>

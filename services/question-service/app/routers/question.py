@@ -16,7 +16,14 @@ def get_questions(
   skip: Optional[int] = None, 
   search: Optional[str] = ""
 ):
-  questions = db.query(models.Question).filter(models.Question.title.contains(search)).limit(limit).offset(skip).order_by(models.Question.created_at.desc()).all()
+  questions = (
+    db.query(models.Question)
+      .filter(models.Question.title.ilike(f"%{search}%"))
+      .order_by(models.Question.created_at.desc())
+      .limit(limit)
+      .offset(skip)
+      .all()
+  )
 
   for question in questions:
     question.tags = get_tags_for_question(question, db)
@@ -34,7 +41,15 @@ def get_unanswered_questions(
   if len(ids) == 0:
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ids are required")
 
-  questions = db.query(models.Question).filter(models.Question.title.contains(search)).filter(models.Question.id.in_(ids)).limit(limit).offset(skip).order_by(models.Question.created_at.desc()).all()
+  questions = (
+    db.query(models.Question)
+      .filter(models.Question.title.ilike(f"%{search}%"))
+      .filter(models.Question.id.in_(ids))
+      .order_by(models.Question.created_at.desc())
+      .limit(limit)
+      .offset(skip)
+      .all()
+  )
 
   for question in questions:
     question.tags = get_tags_for_question(question, db)

@@ -1,0 +1,99 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/">Home</a></li>
+    <li class="breadcrumb-item"><a href="/tags">Tags</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Detail</li>
+  </ol>
+</nav>
+
+<div class="row">
+  <div class="col-7 d-flex align-items-center">
+    <h2 class="d-inline mb-0">About</h2>
+    <span class="bg-light px-2 py-1 ms-2 rounded small">{{ tag.name }}</span>
+  </div>
+  <div class="col-5 text-end">
+    <a class="btn btn-primary" href="/tags/update/{{ tag.id }}">Edit tag info</a>
+  </div>
+</div>
+
+<p class="mt-3">{{ tag.description }}</p>
+
+<div class="row mt-4">
+  <div class="col-9 d-flex align-items-center">
+    <h4 class="d-inline mb-0">Questions tagged</h4>
+    <span class="bg-light px-2 py-1 ms-2 rounded small">{{ tag.name }}</span>
+  </div>
+  <div class="col-3 text-end">
+    <a class="btn btn-primary" href="/questions/add">Ask Question</a>
+  </div>
+</div>
+
+<hr>
+
+{% for question in questions %}
+<div class="row">
+  <div class="col-2">
+    <ul class="text-center list-unstyled">
+      <li class="small text-secondary">
+        <h4 class="mb-0">{{ question.upvotes_count - question.downvotes_count }}</h4>
+        {% if question.upvotes_count - question.downvotes_count == 1 %} vote{% else %}votes{% endif %}
+      </li>
+
+      <li class="small mt-3">
+        {% if question.has_right_answer %}
+        <div class="border border-success rounded py-1 text-white bg-success" title="One of the answers was accepted as the correct answer.">
+          <h4 class="mb-0">{{ question.answers_count }}</h4>
+          {% if question.answers_count == 1 %}answer{% else %}answers{% endif %}
+        </div>
+        {% elif question.answer_count == 0 %}
+        <div class="border border-secondary rounded py-1 text-muted">
+          <h4 class="mb-0">{{ question.answers_count }}</h4>answers
+        </div>
+        {% else %}
+        <div class="border border-success rounded py-1 text-success">
+          <h4 class="mb-0">{{ question.answers_count }}</h4>
+          {% if question.answers_count == 1 %}answer{% else %}answers{% endif %}
+        </div>
+        {% endif %}
+      </li>
+    </ul>
+  </div>
+  <div class="col-10">
+    <h5><a href="/questions/detail/{{ question.id }}" class="text-decoration-none">{{ question.title }}</a></h5>
+    <div class="mb-2">{{ question.body | striptags | truncate(230) }}</div>
+    <div class="d-md-flex justify-content-between align-items-start">
+      <table class="mb-2 mb-md-0">
+        <tr>
+          {% for tag in question.tags %}
+          <td>
+            <a href="/tags/detail/{{ tag.id }}" class="text-decoration-none bg-light small px-2 py-1 me-1 rounded">{{ tag.name }}</a>
+          </td>
+          {% endfor %}
+        </tr>
+      </table>
+      <div class="d-flex justify-content-end">
+        <div class="text-muted small">
+          <p class="mb-1">asked {{ question.created_at | localtime }}</p>
+          <a href="/users/view/{{ question.user_id }}" class="text-decoration-none">
+            <img src="{{ url_for('static', path='images/' + question.author.image) }}" width="35" height="35">
+            {{ question.author.name }}
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% if not loop.last %}
+<hr>
+{% endif %}
+{% endfor %}
+
+{% if questions | length == 0 %}
+<p class="text-muted">No questions tagged with "{{ tag.name }}" yet.</p>
+{% endif %}
+
+{% endblock %}

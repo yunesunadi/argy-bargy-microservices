@@ -9,7 +9,7 @@ class Settings(BaseSettings):
   secret_key: str
   algorithm: str
 
-  user_service_base_url: str
+  user_service_base_url: str = "http://127.0.0.1:8001"
 
   class Config:
     env_file = ".env"

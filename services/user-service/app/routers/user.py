@@ -1,4 +1,5 @@
-from fastapi import FastAPI, Response, status, HTTPException, Depends, APIRouter
+from fastapi import FastAPI, Response, status, HTTPException, Depends, APIRouter, Query
+from typing import List
 from sqlalchemy.orm import Session
 from .. import models, schemas, utils
 from ..database import get_db
@@ -18,9 +19,23 @@ def create_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
 
   return new_user
 
+@router.get('/info_by_user_ids', response_model=List[schemas.UserInfo])
+def get_users_info_by_user_ids(user_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
+  users = db.query(models.User).filter(models.User.id.in_(user_ids)).all()
+
+  response = []
+  for user in users:
+    response.append(schemas.UserInfo(
+      id=user.id,
+      name=user.name,
+      email=user.email,
+      created_at=user.created_at,
+    ))
+
+  return response
 
 @router.get('/{id}', response_model=schemas.UserOut)
-def get_user(id: int, db: Session = Depends(get_db), ):
+def get_user(id: int, db: Session = Depends(get_db)):
   user = db.query(models.User).filter(models.User.id == id).first()
 
   if not user:

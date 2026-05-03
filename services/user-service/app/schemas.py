@@ -42,3 +42,12 @@ class Token(BaseModel):
 
 class TokenData(BaseModel):
   id: Optional[str] = None
+
+class UserInfo(BaseModel):
+  id: int
+  name: str
+  email: EmailStr
+  created_at: datetime
+
+  class Config:
+    from_attributes = True

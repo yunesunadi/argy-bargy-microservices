@@ -1,0 +1,32 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+{% set active_top = 'profile' %}
+{% include '_top_tabs.html' %}
+
+<h4 class="mb-3">Edit Answer</h4>
+
+<div class="mb-3">
+  <span class="text-muted">Answer to:</span>
+  <a href="/questions/detail/{{ answer.question_id }}#ans{{ answer.id }}" class="text-decoration-none">
+    {{ answer.question_title }}
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <form method="post" action="/users/profile/answers/detail/{{ answer.id }}">
+      <div class="mb-3">
+        <label class="form-label fw-bold">Body</label>
+        <textarea name="body" class="form-control summernote-editor" rows="8" required>{{ answer.body }}</textarea>
+      </div>
+      <div class="d-flex gap-2">
+        <button type="submit" class="btn btn-primary">Update Answer</button>
+        <a href="/users/profile/answers" class="btn btn-secondary">Cancel</a>
+      </div>
+    </form>
+  </div>
+</div>
+
+{% endblock %}

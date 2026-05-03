@@ -1,0 +1,33 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+<nav aria-label="breadcrumb">
+  <ol class="breadcrumb">
+    <li class="breadcrumb-item"><a href="/">Home</a></li>
+    <li class="breadcrumb-item"><a href="/tags">Tags</a></li>
+    <li class="breadcrumb-item active" aria-current="page">Edit</li>
+  </ol>
+</nav>
+
+<h3 class="mb-3">Edit tag: {{ tag.name }}</h3>
+
+<div class="card bg-light">
+  <div class="card-body">
+    <form method="post" id="my-form">
+      <div class="mb-3">
+        <label class="fw-bold">Name</label>
+        <input type="text" class="form-control" value="{{ tag.name }}" disabled>
+        <span class="form-text">Tag name cannot be changed</span>
+      </div>
+      <div class="mb-3">
+        <label class="fw-bold">Description</label>
+        <textarea name="description" class="form-control" rows="5">{{ tag.description }}</textarea>
+      </div>
+    </form>
+  </div>
+</div>
+
+<input type="submit" value="Update Tag" class="btn btn-primary mt-3" form="my-form">
+
+{% endblock %}

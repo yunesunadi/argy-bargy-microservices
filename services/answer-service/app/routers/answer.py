@@ -19,12 +19,20 @@ def get_answers(
   if question_id is None:
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="question id is required")
 
-  q = db.query(models.Answer).filter(models.Answer.body.contains(search)).filter(models.Answer.question_id == question_id)
-  answers = q.limit(limit).offset(skip).all()
+  answers = (
+    db.query(models.Answer)
+      .filter(models.Answer.body.ilike(f"%{search}%"))
+      .filter(models.Answer.question_id == question_id)
+      .order_by(models.Answer.created_at.desc())
+      .limit(limit)
+      .offset(skip)
+      .all()
+  )
+
   return answers
 
-@router.get("/info_by_question_ids", response_model=Dict[int, schemas.AnswerInfo])
-def get_answers_info_by_question_ids(
+@router.get("/stats_by_question_ids", response_model=Dict[int, schemas.AnswerInfo])
+def get_answers_stats_by_question_ids(
   db: Session = Depends(get_db),
   question_ids: List[int] = Query(default=[]),
 ):

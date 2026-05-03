@@ -1,0 +1,96 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+{% if is_own_profile %}
+{% set active_top = 'profile' %}
+{% include '_top_tabs.html' %}
+
+<h4>My Bookmarks</h4>
+{% else %}
+<h4 class="mb-3">{{ user.name }}'s Bookmarks</h4>
+{% endif %}
+
+{% set active_tab = 'bookmarks' %}
+{% include '_content_tabs.html' %}
+
+<p class="text-muted">{{ total }} bookmarks</p>
+
+{% for bookmark in bookmarks %}
+<div class="d-flex align-items-start mb-3 pb-3 {% if not loop.last %}border-bottom{% endif %}">
+  <div class="d-flex me-3" style="min-width: 150px;">
+    <div class="text-center me-2" style="min-width: 30px;">
+      {% if is_own_profile %}
+      <button type="submit" class="btn btn-link p-0 text-warning" title="Remove bookmark" onclick="deleteBookmark('{{ bookmark.question.id }}', '{{ bookmark.id }}')">
+        <svg width="1.2em" height="1.2em" viewBox="0 0 16 16" class="bi bi-bookmark-fill" fill="currentColor">
+          <path d="M2 2v13.5a.5.5 0 0 0 .74.439L8 13.069l5.26 2.87A.5.5 0 0 0 14 15.5V2a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
+        </svg>
+      </button>
+      {% else %}
+      <span class="text-muted">
+        <svg width="1.2em" height="1.2em" viewBox="0 0 16 16" class="bi bi-bookmark-fill" fill="currentColor">
+          <path d="M2 2v13.5a.5.5 0 0 0 .74.439L8 13.069l5.26 2.87A.5.5 0 0 0 14 15.5V2a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2z"/>
+        </svg>
+      </span>
+      {% endif %}
+      {% if bookmark.question.bookmarks_count > 0 %}
+      <div class="small text-muted">{{ bookmark.question.bookmarks_count }}</div>
+      {% endif %}
+    </div>
+    
+    <!-- Vote count -->
+    <div class="text-center me-2" style="min-width: 50px;">
+      <div class="text-muted small">
+        <span class="h5">{{ bookmark.question.upvotes_count - bookmark.question.downvotes_count }}</span><br>
+        vote{% if (bookmark.question.upvotes_count - bookmark.question.downvotes_count) != 1 %}s{% endif %}
+      </div>
+    </div>
+    
+    <!-- Answer count -->
+    <div class="text-center" style="min-width: 60px;">
+      <div 
+        class="border {% if bookmark.question.has_right_answer %}border-success bg-success text-white{% elif bookmark.question.answers_count > 0 %}border-success text-success{% else %}border-secondary text-muted{% endif %} px-2 py-1 small"
+        title="{% if bookmark.question.has_right_answer %}Has accepted answer{% else %}Answer count{% endif %}"
+      >
+        {{ bookmark.question.answers_count }}<br>
+        answer{% if bookmark.question.answers_count != 1 %}s{% endif %}
+      </div>
+    </div>
+  </div>
+  
+  <div>
+    <a class="text-decoration-none" href="/questions/detail/{{ bookmark.question.id }}">
+      {{ bookmark.question.title }}
+    </a>
+    <div class="mt-1">
+      {% for tag in bookmark.question.tags %}
+      <a href="/tags/detail/{{ tag.id }}" class="text-decoration-none">
+        <span class="badge bg-light text-dark border me-1">{{ tag.name }}</span>
+      </a>
+      {% endfor %}
+    </div>
+    <p class="text-muted small mt-2 mb-0">bookmarked {{ bookmark.created_at | localtime }}</p>
+  </div>
+</div>
+{% endfor %}
+
+<div class="d-flex justify-content-end">
+  {% include '_pagination.html' %}
+</div>
+
+<script>
+  async function deleteBookmark(questionId, bookmarkId) {
+    const url = `/questions/detail/${questionId}/bookmarks/delete/${bookmarkId}`;
+    const response = await fetch(url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+    });
+    if (response.ok) {
+      window.location.href = '/users/profile/bookmarks';
+    }
+  }
+</script>
+
+{% endblock %}

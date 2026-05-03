@@ -5,7 +5,7 @@ from .database import engine
 from .routers import bookmark, comment, vote
 from .config import settings
 
-app = FastAPI()
+app = FastAPI(title="Argy-Bargy Interaction Service")
 
 origins = ["*"]
 

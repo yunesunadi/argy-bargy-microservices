@@ -1,0 +1,51 @@
+{% extends "layout.html" %}
+
+{% block main %}
+
+{% if is_own_profile %}
+{% set active_top = 'profile' %}
+{% include '_top_tabs.html' %}
+
+<h4>My Question Comments</h4>
+{% else %}
+<h4 class="mb-3">{{ user.name }}'s Question Comments</h4>
+{% endif %}
+
+{% set active_tab = 'question-comments' %}
+{% include '_content_tabs.html' %}
+
+<p class="text-muted">{{ total }} question comments</p>
+
+{% for comment in comments %}
+<div class="d-flex align-items-start mb-3 pb-3 {% if not loop.last %}border-bottom{% endif %}">
+  <div class="text-center me-3" style="min-width: 60px;">
+    <div 
+      class="border {% if comment.question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 py-1"
+      title="Question vote count"
+    >
+      {{ comment.question.upvotes_count - comment.question.downvotes_count }}
+    </div>
+    <small class="text-muted">votes</small>
+  </div>
+  <div class="flex-grow-1">
+    <a class="text-decoration-none" href="/questions/detail/{{ comment.question_id }}#que-com{{ comment.id }}">
+      {{ comment.question.title }}
+    </a>
+    <div class="small text-muted mt-1">
+      {{ comment.body | truncate(100) | safe }}
+    </div>
+    <small class="text-muted">commented {{ comment.created_at | localtime }}</small>
+  </div>
+  {% if is_own_profile %}
+  <div class="ms-3">
+    <a href="/users/profile/question-comments/detail/{{ comment.id }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+  </div>
+  {% endif %}
+</div>
+{% endfor %}
+
+<div class="d-flex justify-content-end">
+  {% include '_pagination.html' %}
+</div>
+
+{% endblock %}

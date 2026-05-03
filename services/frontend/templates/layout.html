@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="initial-scale=1, width=device-width">
+
+  <link rel="dns-prefetch" href="//fonts.gstatic.com">
+  <link href="https://fonts.googleapis.com/css?family=Nunito" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.2/css/all.min.css">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link href="https://cdn.jsdelivr.net/npm/summernote@0.8.20/dist/summernote-bs5.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', path='css/styles.css') }}">
+
+  <title>Argy-Bargy</title>
+</head>
+
+<body>
+  <div id="app">
+    <nav class="navbar navbar-expand-lg navbar-light bg-light shadow-sm fixed-top" id="nav">
+      <div class="container-fluid">
+        <a class="navbar-brand" href="/">Argy-Bargy</a>
+        <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarSupportedContent"
+          aria-controls="navbarSupportedContent" aria-expanded="false" aria-label="Toggle navigation">
+          <span class="navbar-toggler-icon"></span>
+        </button>
+
+        <div class="collapse navbar-collapse text-center" id="navbarSupportedContent">
+         <ul class="navbar-nav me-auto d-block d-lg-none">
+           <li class="collapse-style collapse-home">
+             <a href="/" class="{{ 'text-decoration-underline text-primary fw-bold' if 'questions' in request.path else '' }}">Home</a>
+           </li>
+           <li class="collapse-style collapse-tags">
+             <a href="/tags" class="{{ 'text-decoration-underline text-primary fw-bold' if 'tags' in request.path else '' }}">Tags</a>
+           </li>
+           <li class="collapse-style collapse-users">
+             <a href="/users" class="{{ 'text-decoration-underline text-primary fw-bold' if 'users' in request.path else '' }}">Users</a>
+           </li>
+           {% if not user_authenticated(request) %}
+           <li class="collapse-style collapse-login">
+             <a href="/login" class="{{ 'text-decoration-underline text-primary fw-bold' if 'login' in request.path else '' }}">Login</a>
+           </li>
+           <li class="collapse-style collapse-register">
+             <a href="/register" class="{{ 'text-decoration-underline text-primary fw-bold' if 'register' in request.path else '' }}">Register</a>
+           </li>
+           {% endif %}
+
+           {% if user_authenticated(request) %}
+           <li class="collapse-style collapse-profile">
+             <a href="/users/profile" class="{{ 'text-decoration-underline text-primary fw-bold' if 'profile' in request.path else '' }}">Profile</a>
+           </li>
+           <li class="collapse-style">
+             <a href="/logout" onclick="return confirm('Are you sure you want to logout?')">Logout</a>
+           </li>
+           {% endif %}
+         </ul>
+
+         <div class="d-none d-lg-block ms-auto">
+           {% if not user_authenticated(request) %}
+           <a href="/login" class="btn btn-outline-dark login-active me-1">Login</a>
+           <a href="/register" class="btn btn-outline-dark register-active">Register</a>
+           {% else %}
+            <ul class="navbar-nav ms-auto">
+              <li class="nav-item dropdown">
+                <a class="nav-link dropdown-toggle" href="#" id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                  
+                </a>
+                <ul class="dropdown-menu dropdown-menu-end text-center" aria-labelledby="navbarDropdown">
+                  <li>
+                    <a class="dropdown-item" href="/users/profile">Profile</a>
+                  </li>
+                  <li>
+                    <a class="dropdown-item" href="/logout" onclick="return confirm('Are you sure you want to logout?')">Logout</a>
+                  </li>
+                </ul>
+              </li>
+            </ul>
+           {% endif %}
+          </div>
+        </div>
+      </div>
+    </nav>
+
+    <main>
+      <div class="container-fluid bg-white">
+        <div class="row">
+          <div class="col-lg-2 d-none d-lg-block">
+            <ul class="navbar-nav text-center sticky-top me-n3 ms-2">
+              <li class="my-5"></li>
+              <a href="/" class="text-decoration-none">
+                <li class="nav-item pt-1 pb-2 {% if 'questions' in request.path %}sidebar-item-active{% endif %}">Home</li>
+              </a>
+              <a href="/tags" class="text-decoration-none">
+                <li class="nav-item mt-2 pb-2 pt-1 {% if 'tags' in request.path %}sidebar-item-active{% endif %}">Tags</li>
+              </a>
+              <a href="/users" class="text-decoration-none">
+                <li class="nav-item mt-2 pb-2 pt-1 {% if 'users' in request.path %}sidebar-item-active{% endif %}">Users</li>
+              </a>
+            </ul>
+          </div>
+
+          <div class="col-lg-10 border-start px-4" style="min-height: 100vh;">
+            <div class="py-3" style="margin-top: 70px;">
+              {% if toast %}
+                <div class="alert alert-{{ 'danger' if toast.type == 'error' else 'warning' if toast.type == 'warning' else 'success' }} alert-dismissible fade show text-center" role="alert">
+                  {{ toast.message }}
+                  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endif %}
+
+              <script>
+                setTimeout(function() {
+                  const alert = document.querySelector('.alert');
+                  if (alert) {
+                    alert.style.display = 'none';
+                  }
+                }, 3000);
+              </script>
+              
+              {% block main %}{% endblock %}
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+  <script src="https://code.jquery.com/jquery-3.7.1.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/summernote@0.8.20/dist/summernote-bs5.min.js"></script>
+
+  <script src="{{ url_for('static', path='js/summernote-init.js') }}"></script>
+
+  <script>
+    document.querySelectorAll('.comment-toggle').forEach(function(link) {
+      link.addEventListener('click', function(e) {
+        e.preventDefault();
+        const targetId = this.dataset.target;
+        const form = document.getElementById(targetId);
+        if (form) {
+          form.style.display = form.style.display === 'none' ? 'block' : 'none';
+        }
+      });
+    });
+
+    // Initialize Summernote on deferred editors when their collapse is shown
+    document.querySelectorAll('.collapse').forEach(function(collapse) {
+      collapse.addEventListener('shown.bs.collapse', function() {
+        const deferredEditors = this.querySelectorAll('.summernote-editor-deferred:not(.summernote-initialized)');
+        deferredEditors.forEach(function(editor) {
+          $(editor).summernote({
+            height: 200,
+            tabsize: 2,
+            toolbar: [
+              ['font', ['bold', 'italic', 'underline', 'strikethrough', 'clear']],
+              ['para', ['ul', 'ol']],
+              ['insert', ['link']],
+            ],
+          });
+          editor.classList.add('summernote-initialized');
+        });
+      });
+    });
+  </script>
+
+</body>
+
+</html>
