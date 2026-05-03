@@ -30,27 +30,19 @@
     <div class="col-2">
       <ul class="text-center list-unstyled">
         <li class="small text-secondary">
-          <h4>{{ question.upvotes_count - question.downvotes_count }}</h4>
-          {% if question.upvotes_count - question.downvotes_count == 1 %}
-          vote
-          {% else %}
-          votes
-          {% endif %}
+          <h4>{{ question.vote_stats.upvotes_count - question.vote_stats.downvotes_count }}</h4>
+          {% if question.vote_stats.upvotes_count - question.vote_stats.downvotes_count == 1 %} vote {% else %} votes {% endif %}
         </li>
 
         <li class="small mt-3">
-          {% if question.answers_count == 0 %}
+          {% if question.answer_stats.answers_count == 0 %}
           <div class="border border-secondary rounded py-1 text-muted">
-            <h4>{{ question.answers_count }}</h4> answers
+            <h4>{{ question.answer_stats.answers_count }}</h4> answers
           </div>
           {% else %}
           <div class="border border-success rounded py-1 text-success">
-            <h4>{{ question.answers_count }}</h4>
-            {% if question.answers_count == 1 %}
-            answer
-            {% else %}
-            answers
-            {% endif %}
+            <h4>{{ question.answer_stats.answers_count }}</h4>
+            {% if question.answer_stats.answers_count == 1 %} answer {% else %} answers {% endif %}
           </div>
           {% endif %}
         </li>
@@ -78,9 +70,9 @@
         </table>
         <div class="d-flex justify-content-end">
           <div class="text-muted small">
-            <p class="mb-1">asked {{ question.created_at | localtime }}</p>
+            <p class="mb-1">asked {{ question.created_at }}</p>
             <a href="/users/view/{{ question.author.id }}" class="text-decoration-none">
-              <img src="{{ url_for('static', path='images/' + question.author.image if question.author.image else 'default.jpg') }}" width="35" height="35">
+              <img src="{{ url_for('static', path='images/' + question.author.image if question.author.image else 'images/default.jpg') }}" width="35" height="35">
               <span class="ms-2">{{ question.author.name }}</span>
             </a>
           </div>

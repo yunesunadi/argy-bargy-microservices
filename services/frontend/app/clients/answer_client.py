@@ -11,3 +11,10 @@ def fetch_answer_stats_by_question_ids(
     response = client.get(url, params=params)
   response.raise_for_status()
   return response.json()
+
+def fetch_question_ids_list() -> list[int]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/answers/question_ids_list"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url)
+  response.raise_for_status()
+  return response.json()

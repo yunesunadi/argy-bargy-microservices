@@ -56,6 +56,15 @@ def get_unanswered_questions(
 
   return questions
 
+@router.get("/tagged/{tag_id}", response_model=List[schemas.Question])
+def get_questions_tagged(tag_id: int, db: Session = Depends(get_db)):
+  questions = db.query(models.Question).filter(models.Question.tags.contains([tag_id])).order_by(models.Question.created_at.desc()).all()
+
+  for question in questions:
+    question.tags = get_tags_for_question(question, db)
+
+  return questions
+
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.QuestionResponse)
 def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
   fetch_user(author_id)
