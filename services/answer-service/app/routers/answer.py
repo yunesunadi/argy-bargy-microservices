@@ -56,6 +56,21 @@ def get_question_ids_list(db: Session = Depends(get_db)):
   answers = db.query(models.Answer).all()
   return [answer.question_id for answer in answers]
 
+@router.get("/author/{author_id}", response_model=List[schemas.Answer])
+def get_answers_by_author(author_id: int, db: Session = Depends(get_db)):
+  answers = db.query(models.Answer).filter(models.Answer.author_id == author_id).order_by(models.Answer.created_at.desc()).all()
+
+  return answers
+
+@router.get("/{id}", response_model=schemas.Answer)
+def get_answer(id: int, db: Session = Depends(get_db)):
+  answer = db.query(models.Answer).filter(models.Answer.id == id).first()
+
+  if not answer:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"answer with id: {id} was not found")
+
+  return answer
+
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Answer)
 def create_answer(answer: schemas.AnswerCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
   fetch_user(author_id)
@@ -66,16 +81,6 @@ def create_answer(answer: schemas.AnswerCreate, db: Session = Depends(get_db), a
   db.refresh(new_answer)
 
   return new_answer
-
-
-@router.get("/{id}", response_model=schemas.Answer)
-def get_answer(id: int, db: Session = Depends(get_db)):
-  answer = db.query(models.Answer).filter(models.Answer.id == id).first()
-
-  if not answer:
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"answer with id: {id} was not found")
-
-  return answer
 
 @router.put("/{id}", response_model=schemas.Answer)
 def update_answer(id: int, updated_answer: schemas.AnswerUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):

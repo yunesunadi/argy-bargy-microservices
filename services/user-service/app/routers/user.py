@@ -1,5 +1,5 @@
 from fastapi import FastAPI, Response, status, HTTPException, Depends, APIRouter, Query
-from typing import List
+from typing import List, Optional
 from sqlalchemy.orm import Session
 from .. import models, schemas, utils
 from ..database import get_db
@@ -18,6 +18,23 @@ def create_user(user: schemas.UserCreate, db: Session = Depends(get_db)):
   db.refresh(new_user)
 
   return new_user
+
+@router.get("/", response_model=List[schemas.UserOut])
+def get_users(
+  db: Session = Depends(get_db), 
+  limit: Optional[int] = None, 
+  skip: Optional[int] = None, 
+  search: Optional[str] = ""
+):
+  users = (
+    db.query(models.User)
+      .filter(models.User.name.ilike(f"%{search}%"))
+      .order_by(models.User.created_at.desc())
+      .limit(limit)
+      .offset(skip)
+      .all()
+  )
+  return users
 
 @router.get('/info_by_user_ids', response_model=List[schemas.UserInfo])
 def get_users_info_by_user_ids(user_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):

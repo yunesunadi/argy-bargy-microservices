@@ -3,9 +3,9 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..core.templates import templates
-from ..clients.question_client import fetch_questions, fetch_unanswered_questions
-from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list
-from ..clients.interaction_client import fetch_votes_stats_by_entity_ids
+from ..clients.question_client import fetch_questions, fetch_unanswered_questions, fetch_question_detail
+from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id
+from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids
 from ..clients.user_client import fetch_users_info_by_user_ids
 
 router = APIRouter(tags=["pages"])
@@ -51,10 +51,6 @@ def questions_list(
 
   question_ids = [q["id"] for q in questions]
   author_ids = list(set(q["author_id"] for q in questions))
-
-  answer_stats = {}
-  vote_stats = {}
-  users_info_dict = {}
 
   try:
     raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
@@ -143,10 +139,6 @@ def unanswered_questions_list(
   question_ids = [q["id"] for q in questions]
   author_ids = list(set(q["author_id"] for q in questions))
 
-  answer_stats = {}
-  vote_stats = {}
-  users_info_dict = {}
-
   try:
     raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
     answer_stats = {int(k): v for k, v in raw.items()}
@@ -190,4 +182,99 @@ def unanswered_questions_list(
       "search": search,
       "toast": toast,
     },
+  )
+
+@router.get("/questions/detail/{id}", response_class=HTMLResponse)
+def question_detail(
+  request: Request,
+  id: int,
+):
+  page_path = "questions/detail.html"
+
+  try:
+    question = fetch_question_detail(id)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",
+        "message": f"question-service failed: {exc}",
+      },
+    })
+
+  errors = []
+  default_answer_stats = {"has_right_answer": False, "answers_count": 0}
+  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
+  default_bookmark_stats = {"bookmarks_count": 0}
+  default_author = {"id": 0, "name": "Unknown", "email": "", "created_at": ""}
+
+  try:
+    raw = fetch_answer_stats_by_question_ids(question_ids=[id])
+    answer_stats = {int(k): v for k, v in raw.items()}
+
+    answers = fetch_answers_by_question_id(question_id=id)
+  except Exception as exc:
+    errors.append(f"answer-service: {exc}")
+
+  try:
+    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=[id])
+    vote_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
+
+    bookmarks_raw = fetch_bookmarks_stats_by_question_ids(question_ids=[id])
+    bookmark_stats = {int(k): v for k, v in bookmarks_raw.items()}
+
+    question_comments = fetch_comments_by_entity_ids(entity="question", entity_ids=[id])
+
+    if len(answers) > 0:
+      answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=[answer["id"] for answer in answers])
+      answer_vote_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
+      answer_comments = fetch_comments_by_entity_ids(entity="answer", entity_ids=[answer["id"] for answer in answers])
+
+  except Exception as exc:
+    errors.append(f"interaction-service: {exc}")
+
+  try:
+    question_users = fetch_users_info_by_user_ids(user_ids=[question["author_id"]])
+    question_users_info_dict = {user["id"]: user for user in question_users}
+    question_comment_users = fetch_users_info_by_user_ids(user_ids=[question_comment["author_id"] for question_comment in question_comments])
+    question_comment_users_info_dict = {user["id"]: user for user in question_comment_users}
+
+    if len(answers) > 0:
+      answer_users = fetch_users_info_by_user_ids(user_ids=[answer["author_id"] for answer in answers])
+      answer_users_info_dict = {user["id"]: user for user in answer_users}
+      answer_comment_users = fetch_users_info_by_user_ids(user_ids=[answer_comment["author_id"] for answer_comment in answer_comments])
+      answer_comment_users_info_dict = {user["id"]: user for user in answer_comment_users}
+  except Exception as exc:
+    errors.append(f"user-service: {exc}")
+
+  if len(answers) > 0:
+    for answer_comment in answer_comments:
+      answer_comment["author"] = answer_comment_users_info_dict.get(answer_comment["author_id"], default_author)
+
+    for answer in answers:
+      answer["vote_stats"] = answer_vote_stats.get(answer["id"], default_vote_stats)
+      answer["author"] = answer_users_info_dict.get(answer["author_id"], default_author)
+      answer["comments"] = answer_comments
+
+  for question_comment in question_comments:
+    question_comment["author"] = question_comment_users_info_dict.get(question_comment["author_id"], default_author)
+  
+  question["answer_stats"] = answer_stats.get(question["id"], default_answer_stats)
+  question["vote_stats"] = vote_stats.get(question["id"], default_vote_stats)
+  question["bookmark_stats"] = bookmark_stats.get(question["id"], default_bookmark_stats)
+  question["author"] = question_users_info_dict.get(question["author_id"], default_author)
+  question["comments"] = question_comments
+  question["answers"] = answers
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "Question detail fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "question": question,
+      "toast": toast,
+    }
   )

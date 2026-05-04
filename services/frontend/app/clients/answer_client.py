@@ -2,6 +2,28 @@ from typing import List, Any
 import httpx
 from ..config import settings
 
+def fetch_answers_by_question_id(
+  question_id: int,
+  *,
+  limit: int = None,
+  skip: int = None,
+  search: str = "",
+) -> list[dict[str, Any]]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/answers/"
+  params: dict[str, Any] = {"question_id": question_id}
+
+  if limit is not None:
+    params["limit"] = limit
+  if skip is not None:
+    params["skip"] = skip
+  if search != "":
+    params["search"] = search
+  
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
 def fetch_answer_stats_by_question_ids(
   question_ids: List[int] = [],
 ) -> dict[int, dict[str, Any]]:
@@ -14,6 +36,13 @@ def fetch_answer_stats_by_question_ids(
 
 def fetch_question_ids_list() -> list[int]:
   url = f"{settings.answer_service_base_url.rstrip('/')}/answers/question_ids_list"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url)
+  response.raise_for_status()
+  return response.json()
+
+def fetch_answers_by_author(author_id: int) -> list[dict[str, Any]]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/answers/author/{author_id}"
   with httpx.Client(timeout=5.0) as client:
     response = client.get(url)
   response.raise_for_status()

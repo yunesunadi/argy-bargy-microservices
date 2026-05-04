@@ -47,6 +47,27 @@ def fetch_unanswered_questions(
   response.raise_for_status()
   return response.json()
 
+def fetch_questions_by_author(author_id: int) -> list[dict[str, Any]]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/author/{author_id}"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url)
+  response.raise_for_status()
+  return response.json()
+
+def fetch_questions_tagged(tag_id: int) -> list[dict[str, Any]]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/tagged/{tag_id}"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url)
+  response.raise_for_status()
+  return response.json()
+
+def fetch_question_detail(id: int) -> list[dict[str, Any]]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/{id}"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url)
+  response.raise_for_status()
+  return response.json()
+
 def fetch_tags(
   *,
   limit: int = 20,
@@ -67,9 +88,3 @@ def fetch_tag(id: int) -> dict[str, Any]:
   response.raise_for_status()
   return response.json()
 
-def fetch_questions_tagged(tag_id: int) -> list[dict[str, Any]]:
-  url = f"{settings.question_service_base_url.rstrip('/')}/questions/tagged/{tag_id}"
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url)
-  response.raise_for_status()
-  return response.json()

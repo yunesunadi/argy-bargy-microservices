@@ -8,8 +8,8 @@ from ..clients.user_client import fetch_user
 
 router = APIRouter(prefix="/bookmarks", tags=['Bookmarks'])
 
-@router.get("/info_by_question_ids", response_model=Dict[int, schemas.BookmarkInfo])
-def get_bookmarks_info_by_question_ids(question_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
+@router.get("/stats_by_question_ids", response_model=Dict[int, schemas.BookmarkInfo])
+def get_bookmarks_stats_by_question_ids(question_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
 
   if len(question_ids) == 0:
     raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="question ids are required")

@@ -65,17 +65,14 @@ def get_questions_tagged(tag_id: int, db: Session = Depends(get_db)):
 
   return questions
 
-@router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.QuestionResponse)
-def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
-  new_question = models.Question(author_id=author_id, **question.model_dump())
+@router.get("/author/{author_id}", response_model=List[schemas.Question])
+def get_questions_by_author(author_id: int, db: Session = Depends(get_db)):
+  questions = db.query(models.Question).filter(models.Question.author_id == author_id).order_by(models.Question.created_at.desc()).all()
+  
+  for question in questions:
+    question.tags = get_tags_for_question(question, db)
 
-  db.add(new_question)
-  db.commit()
-  db.refresh(new_question)
-
-  return new_question
-
+  return questions
 
 @router.get("/{id}", response_model=schemas.Question)
 def get_question(id: int, db: Session = Depends(get_db)):
@@ -87,6 +84,17 @@ def get_question(id: int, db: Session = Depends(get_db)):
   question.tags = get_tags_for_question(question, db)
 
   return question
+
+@router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.QuestionResponse)
+def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
+  fetch_user(author_id)
+  new_question = models.Question(author_id=author_id, **question.model_dump())
+
+  db.add(new_question)
+  db.commit()
+  db.refresh(new_question)
+
+  return new_question
 
 @router.put("/{id}", response_model=schemas.QuestionResponse)
 def update_question(id: int, updated_question: schemas.QuestionUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):

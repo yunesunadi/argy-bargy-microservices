@@ -15,15 +15,30 @@ def get_comments(
   limit: Optional[int] = None,
   skip: Optional[int] = None,
   entity: EntityType = None,
-  entity_id: int = None,
+  entity_ids: List[int] = Query(default=[])
 ):
-  if entity is None or entity_id is None:
-    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity or entity_id is missing")
+  if entity is None or len(entity_ids) == 0:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity or entity_ids are missing")
   
-  q = db.query(models.Comment).filter(models.Comment.entity == entity, models.Comment.entity_id == entity_id)
+  comments = (
+    db.query(models.Comment)
+      .filter(models.Comment.entity == entity, models.Comment.entity_id.in_(entity_ids))
+      .order_by(models.Comment.created_at.desc())
+      .limit(limit)
+      .offset(skip)
+      .all()
+  )
 
-  comments = q.limit(limit).offset(skip).all()
   return comments
+
+@router.get("/{id}", response_model=schemas.Comment)
+def get_comment(id: int, db: Session = Depends(get_db)):
+  comment = db.query(models.Comment).filter(models.Comment.id == id).first()
+
+  if not comment:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"comment with id: {id} was not found")
+
+  return comment
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Comment)
 def create_comment(comment: schemas.CommentCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
@@ -35,15 +50,6 @@ def create_comment(comment: schemas.CommentCreate, db: Session = Depends(get_db)
   db.refresh(new_comment)
 
   return new_comment
-
-@router.get("/{id}", response_model=schemas.Comment)
-def get_comment(id: int, db: Session = Depends(get_db)):
-  comment = db.query(models.Comment).filter(models.Comment.id == id).first()
-
-  if not comment:
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"comment with id: {id} was not found")
-
-  return comment
 
 @router.put("/{id}", response_model=schemas.Comment)
 def update_comment(id: int, updated_comment: schemas.CommentUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):

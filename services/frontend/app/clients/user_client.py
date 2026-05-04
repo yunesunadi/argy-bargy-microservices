@@ -2,6 +2,26 @@ import httpx
 from typing import List, Any
 from ..config import settings
 
+def fetch_users(
+  *,
+  limit: int = None,
+  skip: int = None,
+  search: str = "",
+) -> list[dict[str, Any]]:
+  url = f"{settings.user_service_base_url.rstrip('/')}/users/"
+
+  params: dict[str, Any] = {}
+  if limit is not None:
+    params["limit"] = limit
+  if skip is not None:
+    params["skip"] = skip
+  if search != "":
+    params["search"] = search
+
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
 
 def fetch_user(user_id: int) -> dict:
   url = f"{settings.user_service_base_url.rstrip('/')}/users/{user_id}"
