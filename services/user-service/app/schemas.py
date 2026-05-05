@@ -23,12 +23,6 @@ class UserCreate(BaseModel):
   name: str
   email: EmailStr
   password: str
-  location: Optional[str] = None
-  position: Optional[str] = None
-  about_me: Optional[str] = None
-  website: Optional[str] = None
-  x: Optional[str] = None
-  github: Optional[str] = None
 
 class UserLogin(BaseModel):
   name: str

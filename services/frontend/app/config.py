@@ -16,6 +16,8 @@ class Settings(BaseSettings):
   user_service_base_url: str = "http://127.0.0.1:8001"
   answer_service_base_url: str = "http://127.0.0.1:8002"
   interaction_service_base_url: str = "http://127.0.0.1:8003"
+  secret_key: str
+  algorithm: str
 
 
 settings = Settings()

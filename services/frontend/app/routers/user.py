@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from ..core.templates import templates
 from ..clients.user_client import fetch_users
 from ..clients.question_client import fetch_questions_by_author
 from ..clients.answer_client import fetch_answers_by_author
+from ..clients.user_client import auth_service_register, auth_service_login
 import httpx
+import re
 
 router = APIRouter(tags=["pages"])
 
@@ -72,3 +74,115 @@ def users_list(
       "toast": toast,
     },
   )
+
+@router.get("/register", response_class=HTMLResponse)
+def get_register_page(request: Request):
+  return templates.TemplateResponse(request=request, name="auth/register.html")
+
+@router.post("/register", response_class=HTMLResponse)
+async def register_user(request: Request):
+  form = await request.form()
+  
+  user = {
+    "name": form["name"],
+    "email": form["email"],
+    "password": form["password"],
+  }
+  password_confirmation = form["password_confirmation"]
+
+  input_errors = []
+
+  if not user["name"] or not user["email"] or not user["password"] or not password_confirmation:
+    input_errors.append("All fields are required")
+
+  if not re.match(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$", user["email"]):
+    input_errors.append("Invalid email address")
+
+  if len(user["password"]) < 8:
+    input_errors.append("Password must be at least 8 characters long")
+
+  if user["password"] != password_confirmation:
+    input_errors.append("Passwords do not match")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="auth/register.html", context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    auth_response = auth_service_register(user)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return templates.TemplateResponse(request=request, name="auth/register.html", context={
+      "toast": {
+        "type": "error",
+        "message": f"Failed to register user: {exc}",
+      },
+    })
+
+  response = RedirectResponse(url="/questions", status_code=303)
+
+  response.set_cookie(
+    key="access_token",
+    value=auth_response["access_token"],
+    httponly=True
+  )
+
+  return response
+
+@router.get("/login", response_class=HTMLResponse)
+def get_login_page(request: Request):
+  return templates.TemplateResponse(request=request, name="auth/login.html")
+
+@router.post("/login", response_class=HTMLResponse)
+async def login_user(request: Request):
+  form = await request.form()
+
+  user = {
+    "username": form["email"],
+    "password": form["password"],
+  }
+
+  input_errors = []
+
+  if not user["username"] or not user["password"]:
+    input_errors.append("Username and password are required")
+
+  if not re.match(r"^[a-zA-Z0-9_.+-]+@[a-zA-Z0-9-]+\.[a-zA-Z0-9-.]+$", user["username"]):
+    input_errors.append("Invalid email address")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    auth_response = auth_service_login(user)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": exc.response.status_code == 401 and "Invalid credentials" or f"Failed to login: {exc}",
+      },
+    })
+
+  response = RedirectResponse(url="/questions", status_code=303)
+
+  response.set_cookie(
+    key="access_token",
+    value=auth_response["access_token"],
+    httponly=True
+  )
+
+  return response
+
+@router.get("/logout", response_class=HTMLResponse)
+def logout_user(request: Request):
+  response = RedirectResponse(url="/", status_code=303)
+  response.delete_cookie(key="access_token")
+  return response

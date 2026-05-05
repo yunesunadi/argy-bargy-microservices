@@ -37,3 +37,17 @@ def fetch_users_info_by_user_ids(user_ids: List[int]) -> List[dict]:
     response = client.get(url, params=params)
   response.raise_for_status()
   return response.json()
+
+def auth_service_register(user: dict) -> dict:
+  url = f"{settings.user_service_base_url.rstrip('/')}/register"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(url, json=user)
+  response.raise_for_status()
+  return response.json()
+
+def auth_service_login(user: dict) -> dict:
+  url = f"{settings.user_service_base_url.rstrip('/')}/login"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(url, data=user)
+  response.raise_for_status()
+  return response.json()
