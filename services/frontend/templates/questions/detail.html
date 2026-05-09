@@ -196,8 +196,8 @@
     {% if user_authenticated(request) %}
     <div class="voting-container text-center" data-item-type="answer" data-item-id="{{ answer.id }}">
       <button 
-        class="btn btn-link p-0 vote-upvote {% if answer.id in user_answer_upvotes %}voted{% endif %}" 
-        data-vote-id="{{ user_answer_upvotes[answer.id].id if answer.id in user_answer_upvotes else '' }}"
+        class="btn btn-link p-0 vote-upvote {% if user_answer_upvotes[answer.id] %}voted{% endif %}" 
+        data-vote-id="{{ user_answer_upvotes[answer.id].id if user_answer_upvotes[answer.id] else '' }}"
         title="This answer is useful"
       >
         <svg width="2.5em" height="2.5em" viewBox="0 0 16 16" class="bi bi-caret-up-fill" fill="currentColor">
@@ -208,8 +208,8 @@
         {{ answer.vote_stats.upvotes_count - answer.vote_stats.downvotes_count }}
       </h5>
       <button 
-        class="btn btn-link p-0 vote-downvote {% if answer.id in user_answer_downvotes %}voted{% endif %}"
-        data-vote-id="{{ user_answer_downvotes[answer.id].id if answer.id in user_answer_downvotes else '' }}"
+        class="btn btn-link p-0 vote-downvote {% if user_answer_downvotes[answer.id] %}voted{% endif %}"
+        data-vote-id="{{ user_answer_downvotes[answer.id].id if user_answer_downvotes[answer.id] else '' }}"
         title="This answer is not useful"
       >
         <svg width="2.5em" height="2.5em" viewBox="0 0 16 16" class="bi bi-caret-down-fill" fill="currentColor">

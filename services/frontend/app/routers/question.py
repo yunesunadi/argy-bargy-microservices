@@ -238,13 +238,13 @@ def question_detail(
       user_bookmark = fetch_bookmark_by_question_and_user_id(question_id=id, user_id=current_user["id"])
       user_question_vote = fetch_votes_by_entity_and_entity_ids_and_user_id(entity="question", entity_ids=[id], user_id=current_user["id"])
       user_question_vote = user_question_vote[0] if user_question_vote and len(user_question_vote) > 0 else None
-      user_question_upvote = user_question_vote["type"] == "up" if user_question_vote else None
-      user_question_downvote = user_question_vote["type"] == "down" if user_question_vote else None
+      user_question_upvote = user_question_vote if user_question_vote and user_question_vote["type"] == "up" else None
+      user_question_downvote = user_question_vote if user_question_vote and user_question_vote["type"] == "down" else None
 
       if len(answers) > 0:
         user_answer_votes = fetch_votes_by_entity_and_entity_ids_and_user_id(entity="answer", entity_ids=[answer["id"] for answer in answers], user_id=current_user["id"])
-        user_answer_upvotes = [vote["type"] == "up" if vote else None for vote in user_answer_votes]
-        user_answer_downvotes = [vote["type"] == "down" if vote else None for vote in user_answer_votes]
+        user_answer_upvotes = { vote["entity_id"]: vote if vote["type"] == "up" else None for vote in user_answer_votes }
+        user_answer_downvotes = { vote["entity_id"]: vote if vote["type"] == "down" else None for vote in user_answer_votes }
 
     question_comments = fetch_comments_by_entity_ids(entity="question", entity_ids=[id])
 
