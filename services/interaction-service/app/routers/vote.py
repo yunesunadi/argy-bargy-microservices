@@ -1,7 +1,7 @@
 from fastapi import Response, status, HTTPException, Depends, APIRouter, Query
 from sqlalchemy import func, case
 from sqlalchemy.orm import Session
-from typing import List, Dict
+from typing import List, Dict, Optional
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
@@ -83,3 +83,14 @@ def get_votes_stats_by_entity_ids(entity: EntityType, entity_ids: List[int] = Qu
   }
 
   return response
+
+@router.get("/entity_and_entity_ids_and_user_id", response_model=Optional[List[schemas.Vote]])
+def get_votes_by_entity_and_entity_ids_and_user_id(entity: EntityType, user_id: int, entity_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
+  fetch_user(user_id)
+
+  if entity is None or len(entity_ids) == 0:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity or entity_ids are missing")
+
+  votes = db.query(models.Vote).filter(models.Vote.entity == entity, models.Vote.entity_id.in_(entity_ids), models.Vote.user_id == user_id).all()
+
+  return votes

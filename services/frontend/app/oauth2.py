@@ -4,6 +4,7 @@ from fastapi.security import OAuth2PasswordBearer
 from starlette.requests import Request
 
 from .config import settings
+from .clients import user_client
 
 oauth2_scheme = OAuth2PasswordBearer(
   tokenUrl=f"{settings.user_service_base_url.rstrip('/')}/login",
@@ -49,3 +50,14 @@ def is_authenticated_request(request: Request) -> bool:
     return True
   except HTTPException:
     return False
+
+def get_current_user(request: Request) -> dict:
+  token = optional_access_token(request)
+  if not token:
+    return None
+  try:
+    user_id = verify_access_token(token)
+    user = user_client.fetch_user(user_id)
+    return user
+  except HTTPException:
+    return None

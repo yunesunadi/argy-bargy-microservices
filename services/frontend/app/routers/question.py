@@ -5,8 +5,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse
 from ..core.templates import templates
 from ..clients.question_client import fetch_questions, fetch_unanswered_questions, fetch_question_detail
 from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id
-from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids
+from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id
 from ..clients.user_client import fetch_users_info_by_user_ids
+from ..oauth2 import get_current_user
 
 router = APIRouter(tags=["pages"])
 
@@ -190,6 +191,7 @@ def question_detail(
   id: int,
 ):
   page_path = "questions/detail.html"
+  current_user = get_current_user(request)
 
   try:
     question = fetch_question_detail(id)
@@ -221,6 +223,28 @@ def question_detail(
 
     bookmarks_raw = fetch_bookmarks_stats_by_question_ids(question_ids=[id])
     bookmark_stats = {int(k): v for k, v in bookmarks_raw.items()}
+
+    question_comments = []
+    answer_comments = []
+    answer_vote_stats = {}
+
+    user_bookmark = None
+    user_question_upvote = None
+    user_question_downvote = None
+    user_answer_upvotes = []
+    user_answer_downvotes = []
+
+    if current_user:
+      user_bookmark = fetch_bookmark_by_question_and_user_id(question_id=id, user_id=current_user["id"])
+      user_question_vote = fetch_votes_by_entity_and_entity_ids_and_user_id(entity="question", entity_ids=[id], user_id=current_user["id"])
+      user_question_vote = user_question_vote[0] if user_question_vote and len(user_question_vote) > 0 else None
+      user_question_upvote = user_question_vote["type"] == "up" if user_question_vote else None
+      user_question_downvote = user_question_vote["type"] == "down" if user_question_vote else None
+
+      if len(answers) > 0:
+        user_answer_votes = fetch_votes_by_entity_and_entity_ids_and_user_id(entity="answer", entity_ids=[answer["id"] for answer in answers], user_id=current_user["id"])
+        user_answer_upvotes = [vote["type"] == "up" if vote else None for vote in user_answer_votes]
+        user_answer_downvotes = [vote["type"] == "down" if vote else None for vote in user_answer_votes]
 
     question_comments = fetch_comments_by_entity_ids(entity="question", entity_ids=[id])
 
@@ -275,6 +299,11 @@ def question_detail(
     name=page_path, 
     context={
       "question": question,
+      "user_bookmark": user_bookmark,
+      "user_question_upvote": user_question_upvote,
+      "user_question_downvote": user_question_downvote,
+      "user_answer_upvotes": user_answer_upvotes,
+      "user_answer_downvotes": user_answer_downvotes,
       "toast": toast,
     }
   )

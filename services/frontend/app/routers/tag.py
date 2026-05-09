@@ -70,27 +70,27 @@ def tag_detail(
     })
 
   errors = []
-  answer_stats = {}
-  vote_stats = {}
-  users_info_dict = {}
   question_ids = [q["id"] for q in questions]
   author_ids = list(set(q["author_id"] for q in questions))
 
   try:
-    raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
-    answer_stats = {int(k): v for k, v in raw.items()}
+    if len(question_ids) > 0:
+      raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
+      answer_stats = {int(k): v for k, v in raw.items()}
   except Exception as exc:
     errors.append(f"answer-service: {exc}")
 
   try:
-    raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
-    vote_stats = {int(k): v for k, v in raw.get("question", {}).items()}
+    if len(question_ids) > 0:
+      raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
+      vote_stats = {int(k): v for k, v in raw.get("question", {}).items()}
   except Exception as exc:
     errors.append(f"interaction-service: {exc}")
 
   try:
-    users = fetch_users_info_by_user_ids(user_ids=author_ids)
-    users_info_dict = {user["id"]: user for user in users}
+    if len(author_ids) > 0:
+      users = fetch_users_info_by_user_ids(user_ids=author_ids)
+      users_info_dict = {user["id"]: user for user in users}
   except Exception as exc:
     errors.append(f"user-service: {exc}")
 

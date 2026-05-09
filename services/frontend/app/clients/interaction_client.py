@@ -33,3 +33,26 @@ def fetch_comments_by_entity_ids(
     response = client.get(url, params=params)
   response.raise_for_status()
   return response.json()
+
+def fetch_bookmark_by_question_and_user_id(
+  question_id: int,
+  user_id: int,
+) -> dict[str, Any]:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/bookmarks/question_and_user_id"
+  params: dict[str, Any] = {"question_id": question_id, "user_id": user_id}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
+def fetch_votes_by_entity_and_entity_ids_and_user_id(
+  entity: Any,
+  user_id: int,
+  entity_ids: List[int] = [],
+) -> list[dict[str, Any]]:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/votes/entity_and_entity_ids_and_user_id"
+  params: dict[str, Any] = {"entity": entity, "user_id": user_id, "entity_ids": entity_ids}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()

@@ -114,7 +114,7 @@
       </div>
     </div>
 
-    {% if user_authenticated(request) and current_user.id == question.author.id %}
+    {% if user_authenticated(request) and current_user(request).id == question.author.id %}
     <div class="mb-3">
       <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#editQuestion">
         Edit
@@ -160,7 +160,7 @@
       &dash;
       <a href="/users/view/{{ comment.author.id }}" class="text-decoration-none">{{ comment.author.name }}</a>
       <span class="text-muted">{{ comment.created_at }}</span>
-      {% if current_user.id == comment.author.id %}
+      {% if current_user(request).id == comment.author.id %}
       <a href="/questions/detail/{{ question.id }}/comments/delete/{{ comment.id }}" class="text-danger small ms-2" onclick="return confirm('Are you sure you want to delete this comment?')">delete</a>
       {% endif %}
     </div>
@@ -219,7 +219,7 @@
       
       <!-- Right Answer Section -->
       <div class="right-answer-container mt-2" data-answer-id="{{ answer.id }}">
-        {% if current_user.id == question.user_id %}
+        {% if current_user(request).id == question.author.id %}
         <button 
           class="btn btn-link p-0 right-answer-btn {% if answer.id in right_answers %}accepted{% endif %}"
           data-right-answer-id="{{ right_answers[answer.id].id if answer.id in right_answers else '' }}"
@@ -278,7 +278,7 @@
       </div>
     </div>
 
-    {% if user_authenticated(request) and current_user.id == answer.author.id %}
+    {% if user_authenticated(request) and current_user(request).id == answer.author.id %}
     <div class="mb-3">
       <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#editAnswer{{ answer.id }}">
         Edit
@@ -309,7 +309,7 @@
       &dash;
       <a href="/users/view/{{ comment.author.id }}" class="text-decoration-none">{{ comment.author.name }}</a>
       <span class="text-muted">{{ comment.created_at }}</span>
-      {% if current_user.id == comment.author.id %}
+      {% if current_user(request).id == comment.author.id %}
       <a href="/answers/detail/{{ answer.id }}/comments/delete/{{ comment.id }}" class="text-danger small ms-2" onclick="return confirm('Are you sure you want to delete this comment?')">delete</a>
       {% endif %}
     </div>
@@ -358,7 +358,7 @@
   <span>or <a href="/questions/add" class="text-decoration-none">ask your own question</a>.</span>
 </div>
 
-{% if user_authenticated(request) and current_user.id == question.author.id %}
+{% if user_authenticated(request) and current_user(request).id == question.author.id %}
   <script src="{{ url_for('static', path='js/tags-input.js') }}"></script>
 {% endif %}
 
