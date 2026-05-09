@@ -88,3 +88,44 @@ def fetch_tag(id: int) -> dict[str, Any]:
   response.raise_for_status()
   return response.json()
 
+def create_question(
+  title: str,
+  body: str,
+  tags: list[int],
+  access_token: str,
+) -> dict[str, Any]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(
+      url,
+      json={"title": title, "body": body, "tags": tags},
+      headers=headers,
+    )
+  response.raise_for_status()
+  return response.json()
+
+def update_question(
+  id: int,
+  title: str,
+  body: str,
+  tags: list[int],
+  access_token: str,
+) -> dict[str, Any]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.put(url, json={"title": title, "body": body, "tags": tags}, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def delete_question(
+  id: int,
+  access_token: str,
+) -> int:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.delete(url, headers=headers)
+  response.raise_for_status()
+  return response.status_code

@@ -3,11 +3,12 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 
 from ..core.templates import templates
-from ..clients.question_client import fetch_questions, fetch_unanswered_questions, fetch_question_detail
+from ..clients.question_client import fetch_questions, fetch_unanswered_questions, fetch_question_detail, fetch_tags, create_question, delete_question, update_question
 from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id
 from ..clients.user_client import fetch_users_info_by_user_ids
-from ..oauth2 import get_current_user
+from ..oauth2 import get_current_user, optional_access_token
+import json
 
 router = APIRouter(tags=["pages"])
 
@@ -289,6 +290,9 @@ def question_detail(
   question["comments"] = question_comments
   question["answers"] = answers
 
+  selected_tag_ids = [tag["id"] for tag in question["tags"]]
+  tags_json = json.dumps(fetch_tags())
+
   toast = {
     "type": "success" if not errors else "warning",
     "message": "Question detail fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
@@ -304,6 +308,158 @@ def question_detail(
       "user_question_downvote": user_question_downvote,
       "user_answer_upvotes": user_answer_upvotes,
       "user_answer_downvotes": user_answer_downvotes,
+      "selected_tag_ids": selected_tag_ids,
+      "tags_json": tags_json,
       "toast": toast,
     }
   )
+
+@router.get("/questions/add", response_class=HTMLResponse)
+def get_add_question_page(request: Request):
+
+  tags = fetch_tags()
+  tags_json = json.dumps(tags)
+
+  return templates.TemplateResponse(
+    request=request, 
+    name="questions/add.html",
+    context={
+      "tags_json": tags_json,
+    }
+  )
+
+@router.post("/questions/add", response_class=HTMLResponse)
+async def add_question(request: Request):
+  form = await request.form()
+  title = form["title"]
+  body = form["body"]
+  tags_json = form["tags_json"]
+  tags_raw = json.loads(tags_json) if tags_json else []
+  tag_ids = [int(t) for t in tags_raw]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not title:
+    input_errors.append("Title is required")
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if not tag_ids:
+    input_errors.append("Tags are required")
+  
+  if len(tag_ids) > 4:
+    input_errors.append("You can only add up to 4 tags")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="questions/add.html", context={
+      "tags_json": json.dumps(fetch_tags()),
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    create_question(title=title, body=body, tags=tag_ids, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="questions/add.html",
+      context={
+        "tags_json": json.dumps(fetch_tags()),
+        "toast": {
+          "type": "error",
+          "message": f"Failed to create question: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url="/questions", status_code=303)
+
+@router.post("/questions/update/{id}", response_class=HTMLResponse)
+async def edit_question(request: Request, id: int):
+  form = await request.form()
+  title = form["title"]
+  body = form["body"]
+  tags_json = form["tags_json"]
+  tags_raw = json.loads(tags_json) if tags_json else []
+  tag_ids = [int(t) for t in tags_raw]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not title:
+    input_errors.append("Title is required")
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if not tag_ids:
+    input_errors.append("Tags are required")
+  
+  if len(tag_ids) > 4:
+    input_errors.append("You can only add up to 4 tags")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
+      "tags_json": json.dumps(fetch_tags()),
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    update_question(id=id, title=title, body=body, tags=tag_ids, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
+      "tags_json": json.dumps(fetch_tags()),
+      "toast": {
+        "type": "error",
+        "message": f"Failed to update question: {exc}",
+      },
+    })
+
+  return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
+
+@router.post("/questions/delete/{id}", response_class=HTMLResponse)
+async def remove_question(request: Request, id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  try:
+    delete_question(id=id, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="questions/detail.html",
+      context={
+        "toast": {
+          "type": "error",
+          "message": f"Failed to delete question: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url="/questions", status_code=303)
