@@ -8,8 +8,8 @@ class AnswerBase(BaseModel):
 class AnswerCreate(AnswerBase):
   pass
 
-class AnswerUpdate(AnswerBase):
-  pass
+class AnswerUpdate(BaseModel):
+  body: str
 
 class Answer(AnswerBase):
   id: int

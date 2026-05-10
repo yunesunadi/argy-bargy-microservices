@@ -4,8 +4,8 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from ..core.templates import templates
 from ..clients.question_client import fetch_questions, fetch_unanswered_questions, fetch_question_detail, fetch_tags, create_question, delete_question, update_question
-from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id
-from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id, create_vote, delete_vote, create_bookmark, delete_bookmark
+from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id, fetch_answer_by_id, create_answer, update_answer, delete_answer
+from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id, create_vote, delete_vote, create_bookmark, delete_bookmark, create_comment, delete_comment
 from ..clients.user_client import fetch_users_info_by_user_ids
 from ..oauth2 import get_current_user, optional_access_token, verify_access_token
 import json
@@ -518,6 +518,62 @@ def remove_question(request: Request, id: int):
 
   return RedirectResponse(url="/questions", status_code=303)
 
+@router.post("/questions/detail/{id}/comments/add", response_class=HTMLResponse)
+async def add_question_comment(request: Request, id: int):
+  form = await request.form()
+  body = form["body"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      }
+    })
+
+  try:
+    create_comment(entity="question", entity_id=id, body=body, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="questions/detail.html",
+      context={
+        "toast": {
+          "type": "error",
+          "message": f"Failed to create question comment: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
+
+@router.post("/questions/detail/{id}/comments/delete/{comment_id}")
+def delete_question_comment(request: Request, id: int, comment_id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return JSONResponse(content={"message": "Unauthorized"}, status_code=401)
+
+  try:
+    delete_comment(id=comment_id, access_token=token)
+  except Exception as exc:
+    return JSONResponse(content={"message": f"Failed to delete question comment: {exc}"}, status_code=500)
+
+  return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
+
 @router.post("/questions/detail/{id}/bookmarks/add")
 def add_question_bookmark(request: Request, id: int):
   token = optional_access_token(request)
@@ -601,6 +657,170 @@ def delete_question_downvote(request: Request, id: int, vote_id: int):
     return JSONResponse(content={"message": f"Failed to delete question downvote: {exc}"}, status_code=500)
 
   return JSONResponse(content=get_vote_ui_data("question", id, token))
+
+@router.post("/questions/detail/{id}/answers/add", response_class=HTMLResponse)
+async def add_question_answer(request: Request, id: int):
+  form = await request.form()
+  body = form["body"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    create_answer(body=body, question_id=id, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="questions/detail.html",
+      context={
+        "toast": {
+          "type": "error",
+          "message": f"Failed to create question answer: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
+
+@router.post("/questions/detail/{id}/answers/update/{answer_id}", response_class=HTMLResponse)
+async def update_question_answer(request: Request, id: int, answer_id: int):
+  form = await request.form()
+  body = form["body"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    update_answer(id=answer_id, body=body, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="questions/detail.html",
+      context={
+        "toast": {
+          "type": "error",
+          "message": f"Failed to update question answer: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
+
+@router.post("/questions/detail/{id}/answers/delete/{answer_id}", response_class=HTMLResponse)
+def delete_question_answer(request: Request, id: int, answer_id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  try:
+    delete_answer(id=answer_id, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
+      "toast": {
+        "type": "error",
+        "message": f"Failed to delete question answer: {exc}",
+      },
+    })
+
+  return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
+
+@router.post("/answers/detail/{id}/comments/add", response_class=HTMLResponse)
+async def add_answer_comment(request: Request, id: int):
+  form = await request.form()
+  body = form["body"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      }
+    })
+
+  try:
+    create_comment(entity="answer", entity_id=id, body=body, access_token=token)
+    question_id = fetch_answer_by_id(id)["question_id"]
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="questions/detail.html",
+      context={
+        "toast": {
+          "type": "error",
+          "message": f"Failed to create answer comment: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url=f"/questions/detail/{question_id}", status_code=303)
+
+@router.post("/answers/detail/{id}/comments/delete/{comment_id}")
+def delete_answer_comment(request: Request, id: int, comment_id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return JSONResponse(content={"message": "Unauthorized"}, status_code=401)
+
+  try:
+    delete_comment(id=comment_id, access_token=token)
+    question_id = fetch_answer_by_id(id)["question_id"]
+  except Exception as exc:
+    return JSONResponse(content={"message": f"Failed to delete answer comment: {exc}"}, status_code=500)
+
+  return RedirectResponse(url=f"/questions/detail/{question_id}", status_code=303)
 
 
 @router.post("/answers/detail/{answer_id}/upvotes/add")

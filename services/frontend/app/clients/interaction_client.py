@@ -106,3 +106,27 @@ def delete_bookmark(
     response = client.delete(url, headers=headers)
   response.raise_for_status()
   return response.status_code
+
+def create_comment(
+  entity: Any,
+  entity_id: int,
+  body: str,
+  access_token: str,
+) -> dict[str, Any]:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/comments/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(url, json={"entity": entity, "entity_id": entity_id, "body": body}, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def delete_comment(
+  id: int,
+  access_token: str,
+) -> int:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/comments/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.delete(url, headers=headers)
+  response.raise_for_status()
+  return response.status_code

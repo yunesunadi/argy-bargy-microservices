@@ -47,3 +47,34 @@ def fetch_answers_by_author(author_id: int) -> list[dict[str, Any]]:
     response = client.get(url)
   response.raise_for_status()
   return response.json()
+
+def fetch_answer_by_id(id: int) -> dict[str, Any]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/answers/{id}"
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url)
+  response.raise_for_status()
+  return response.json()
+
+def create_answer(body: str, question_id: int, access_token: str) -> dict[str, Any]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/answers/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(url, json={"body": body, "question_id": question_id}, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def update_answer(id: int, body: str, access_token: str) -> dict[str, Any]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/answers/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.put(url, json={"body": body}, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def delete_answer(id: int, access_token: str) -> int:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/answers/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.delete(url, headers=headers)
+  response.raise_for_status()
+  return response.status_code
