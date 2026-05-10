@@ -56,3 +56,53 @@ def fetch_votes_by_entity_and_entity_ids_and_user_id(
     response = client.get(url, params=params)
   response.raise_for_status()
   return response.json()
+
+def create_vote(
+  entity: Any,
+  entity_id: int,
+  type: Any,
+  access_token: str,
+) -> dict[str, Any]:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/votes/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(
+      url,
+      json={"entity": entity, "entity_id": entity_id, "type": type},
+      headers=headers,
+    )
+  response.raise_for_status()
+  return response.json()
+
+def delete_vote(
+  id: int,
+  access_token: str,
+) -> int:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/votes/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.delete(url, headers=headers)
+  response.raise_for_status()
+  return response.status_code
+
+def create_bookmark(
+  question_id: int,
+  access_token: str,
+) -> dict[str, Any]:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/bookmarks/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(url, json={"question_id": question_id}, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def delete_bookmark(
+  id: int,
+  access_token: str,
+) -> int:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/bookmarks/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.delete(url, headers=headers)
+  response.raise_for_status()
+  return response.status_code
