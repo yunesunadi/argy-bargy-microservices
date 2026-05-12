@@ -10,7 +10,11 @@
       <li class="breadcrumb-item active" aria-current="page">Detail</li>
     </ol>
   </nav>
+  {% if user_authenticated(request) %}
   <a class="btn btn-primary" href="/questions/add">Ask Question</a>
+  {% else %}
+  <a class="btn btn-primary" href="/login" title="Log in to ask a question">Ask Question</a>
+  {% endif %}
 </div>
 
 <h3 class="mb-3">{{ question.title }}</h3>

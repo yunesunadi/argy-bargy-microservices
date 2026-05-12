@@ -21,8 +21,8 @@ class TagBase(BaseModel):
 class TagCreate(TagBase):
   pass
 
-class TagUpdate(TagBase):
-  pass
+class TagUpdate(BaseModel):
+  description: str
 
 class TagInfo(BaseModel):
   id: int

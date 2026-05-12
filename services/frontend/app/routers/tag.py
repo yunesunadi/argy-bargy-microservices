@@ -1,10 +1,11 @@
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import HTMLResponse, RedirectResponse
 from ..core.templates import templates
-from ..clients.question_client import fetch_tags, fetch_tag, fetch_questions_tagged
+from ..clients.question_client import fetch_tags, fetch_tag, fetch_questions_tagged, create_tag, update_tag
 from ..clients.answer_client import fetch_answer_stats_by_question_ids
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids
 from ..clients.user_client import fetch_users_info_by_user_ids
+from ..oauth2 import optional_access_token, get_current_user, is_authenticated_request
 import httpx
 
 router = APIRouter(tags=["pages"])
@@ -117,3 +118,126 @@ def tag_detail(
       "toast": toast,
     },
   )
+
+@router.get("/tags/add", response_class=HTMLResponse)
+def get_add_tag_page(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to add a tag.",
+      },
+    })
+
+  page_path = "tags/add.html"
+  return templates.TemplateResponse(request=request, name=page_path, context={})
+
+@router.post("/tags/add", response_class=HTMLResponse)
+async def add_tag(request: Request):
+  page_path = "tags/add.html"
+  form = await request.form()
+  name = form["name"]
+  description = form["description"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(url="/login", status_code=401)
+
+  input_errors = []
+
+  if not name:
+    input_errors.append("Name is required")
+
+  if not description:
+    input_errors.append("Description is required")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    create_tag(name=name, description=description, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",  
+        "message": f"Failed to create tag: {exc}",
+      },
+    })
+
+  return RedirectResponse(url="/tags", status_code=303)
+
+@router.get("/tags/edit/{id}", response_class=HTMLResponse)
+def get_edit_tag_page(request: Request, id: int):
+  page_path = "tags/edit.html"
+
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to edit tag info.",
+      },
+    })
+
+  current_user = get_current_user(request)
+  current_user_id = current_user["id"]
+
+  try:
+    tag = fetch_tag(id)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "tag": None,
+      "toast": {
+        "type": "error",
+        "message": f"question-service failed: {exc}",
+      },
+    })
+
+
+  if tag["user_id"] != current_user_id:
+    return templates.TemplateResponse(request=request, name="tags/detail.html", context={
+      "tag": tag,
+      "toast": {
+        "type": "error",
+        "message": "You are not the owner of this tag.",
+      },
+    })
+
+  return templates.TemplateResponse(request=request, name=page_path, context={
+    "tag": tag,
+  })
+  
+
+@router.post("/tags/update/{id}", response_class=HTMLResponse)
+async def edit_tag(request: Request, id: int):
+  page_path = "tags/edit.html"
+  form = await request.form()
+  description = form["description"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(url="/login", status_code=401)
+
+  try:
+    updated_tag = update_tag(id=id, description=description, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",
+        "message": f"Failed to update tag: {exc}",
+      },
+    })
+
+  return templates.TemplateResponse(request=request, name="tags/detail.html", context={
+    "tag": updated_tag,
+    "toast": {
+      "type": "success",
+      "message": "Tag updated successfully.",
+    },
+  })

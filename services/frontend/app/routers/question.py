@@ -7,7 +7,7 @@ from ..clients.question_client import fetch_questions, fetch_unanswered_question
 from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id, fetch_answer_by_id, create_answer, update_answer, delete_answer, fetch_right_answers_by_answer_ids, create_right_answer, delete_right_answer
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id, create_vote, delete_vote, create_bookmark, delete_bookmark, create_comment, delete_comment
 from ..clients.user_client import fetch_users_info_by_user_ids
-from ..oauth2 import get_current_user, optional_access_token, verify_access_token
+from ..oauth2 import get_current_user, optional_access_token, verify_access_token, is_authenticated_request
 import json
 
 router = APIRouter(tags=["pages"])
@@ -384,6 +384,14 @@ def question_detail(
 
 @router.get("/questions/add", response_class=HTMLResponse)
 def get_add_question_page(request: Request):
+
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to add a question.",
+      },
+    })
 
   tags = fetch_tags()
   tags_json = json.dumps(tags)

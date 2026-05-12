@@ -17,7 +17,11 @@
     </p>
   </div>
   <div class="col-lg-2 text-end">
+    {% if user_authenticated(request) %}
     <a class="btn btn-primary" href="/tags/add">Create Tag</a>
+    {% else %}
+    <a class="btn btn-primary" href="/login" title="Log in to create a tag">Create Tag</a>
+    {% endif %}
   </div>
 </div>
 

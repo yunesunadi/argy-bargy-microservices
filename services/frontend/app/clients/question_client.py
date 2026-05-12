@@ -129,3 +129,27 @@ def delete_question(
     response = client.delete(url, headers=headers)
   response.raise_for_status()
   return response.status_code
+
+def create_tag(
+  name: str,
+  description: str,
+  access_token: str,
+) -> dict[str, Any]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/tags/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(url, json={"name": name, "description": description}, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def update_tag(
+  id: int,
+  description: str,
+  access_token: str,
+) -> dict[str, Any]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/tags/{id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.put(url, json={"description": description}, headers=headers)
+  response.raise_for_status()
+  return response.json()

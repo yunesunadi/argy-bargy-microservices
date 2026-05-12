@@ -16,7 +16,13 @@
     <span class="bg-light px-2 py-1 ms-2 rounded small">{{ tag.name }}</span>
   </div>
   <div class="col-5 text-end">
-    <a class="btn btn-primary" href="/tags/update/{{ tag.id }}">Edit tag info</a>
+    {% if user_authenticated(request) %}
+      {% if current_user(request).id == tag.user_id %}
+      <a class="btn btn-primary" href="/tags/edit/{{ tag.id }}">Edit tag info</a>
+      {% endif %}
+    {% else %}
+    <a class="btn btn-primary" href="/login" title="Log in to edit tag info">Edit tag info</a>
+    {% endif %}
   </div>
 </div>
 
@@ -28,7 +34,11 @@
     <span class="bg-light px-2 py-1 ms-2 rounded small">{{ tag.name }}</span>
   </div>
   <div class="col-3 text-end">
+    {% if user_authenticated(request) %}
     <a class="btn btn-primary" href="/questions/add">Ask Question</a>
+    {% else %}
+    <a class="btn btn-primary" href="/login" title="Log in to ask a question">Ask Question</a>
+    {% endif %}
   </div>
 </div>
 
