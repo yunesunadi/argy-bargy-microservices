@@ -4,7 +4,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from ..core.templates import templates
 from ..clients.question_client import fetch_questions, fetch_unanswered_questions, fetch_question_detail, fetch_tags, create_question, delete_question, update_question
-from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id, fetch_answer_by_id, create_answer, update_answer, delete_answer
+from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id, fetch_answer_by_id, create_answer, update_answer, delete_answer, fetch_right_answers_by_answer_ids, create_right_answer, delete_right_answer
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id, create_vote, delete_vote, create_bookmark, delete_bookmark, create_comment, delete_comment
 from ..clients.user_client import fetch_users_info_by_user_ids
 from ..oauth2 import get_current_user, optional_access_token, verify_access_token
@@ -52,6 +52,13 @@ def get_bookmark_ui_data(question_id: int, access_token: str) -> dict:
     "bookmark_count": count,
   }
 
+def get_right_answer_ui_data(answer_id: int, access_token: str) -> dict:
+  rows = fetch_right_answers_by_answer_ids(answer_ids=[answer_id], access_token=access_token) or []
+  ra = rows[0] if rows else None
+  return {
+    "is_accepted": ra is not None,
+    "right_answer_id": ra["id"] if ra else "",
+  }
 
 @router.get("/", include_in_schema=False)
 def home():
@@ -234,6 +241,7 @@ def question_detail(
 ):
   page_path = "questions/detail.html"
   current_user = get_current_user(request)
+  token = optional_access_token(request)
 
   try:
     question = fetch_question_detail(id)
@@ -253,12 +261,17 @@ def question_detail(
 
   answers: list = []
   answer_stats: dict = {}
+  right_answers: dict = {}
 
   try:
     raw = fetch_answer_stats_by_question_ids(question_ids=[id])
     answer_stats = {int(k): v for k, v in raw.items()}
 
     answers = fetch_answers_by_question_id(question_id=id)
+    
+    if len(answers) > 0:
+      right_answers_list = fetch_right_answers_by_answer_ids(answer_ids=[answer["id"] for answer in answers], access_token=token)
+      right_answers = {int(r["answer_id"]): r for r in right_answers_list}
   except Exception as exc:
     errors.append(f"answer-service: {exc}")
 
@@ -332,7 +345,7 @@ def question_detail(
     for answer in answers:
       answer["vote_stats"] = answer_vote_stats.get(answer["id"], default_vote_stats)
       answer["author"] = answer_users_info_dict.get(answer["author_id"], default_author)
-      answer["comments"] = answer_comments
+      answer["comments"] = [comment for comment in answer_comments if comment["entity_id"] == answer["id"]]
 
   for question_comment in question_comments:
     question_comment["author"] = question_comment_users_info_dict.get(question_comment["author_id"], default_author)
@@ -362,6 +375,7 @@ def question_detail(
       "user_question_downvote": user_question_downvote,
       "user_answer_upvotes": user_answer_upvotes,
       "user_answer_downvotes": user_answer_downvotes,
+      "right_answers": right_answers,
       "selected_tag_ids": selected_tag_ids,
       "tags_json": tags_json,
       "toast": toast,
@@ -878,3 +892,31 @@ def delete_answer_downvote(request: Request, answer_id: int, vote_id: int):
     return JSONResponse(content={"message": f"Failed to delete answer downvote: {exc}"}, status_code=500)
 
   return JSONResponse(content=get_vote_ui_data("answer", answer_id, token))
+
+@router.post("/answers/detail/{answer_id}/right-answers/add")
+def add_right_answer(request: Request, answer_id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return JSONResponse(content={"message": "Unauthorized"}, status_code=401)
+
+  try:
+    create_right_answer(answer_id=answer_id, access_token=token)
+  except Exception as exc:
+    return JSONResponse(content={"message": f"Failed to accept right answer: {exc}"}, status_code=500)
+
+  return JSONResponse(content=get_right_answer_ui_data(answer_id=answer_id, access_token=token))
+
+@router.post("/answers/detail/{answer_id}/right-answers/delete/{right_answer_id}")
+def remove_right_answer(request: Request, answer_id: int, right_answer_id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return JSONResponse(content={"message": "Unauthorized"}, status_code=401)
+
+  try:
+    delete_right_answer(right_answer_id=right_answer_id, access_token=token)
+  except Exception as exc:
+    return JSONResponse(content={"message": f"Failed to delete right answer: {exc}"}, status_code=500)
+
+  return JSONResponse(content=get_right_answer_ui_data(answer_id=answer_id, access_token=token))

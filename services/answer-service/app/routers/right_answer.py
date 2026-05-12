@@ -8,9 +8,18 @@ from ..clients.user_client import fetch_user
 
 router = APIRouter(prefix="/right_answers", tags=['Right Answers'])
 
+@router.get("/by_answer_ids", response_model=List[schemas.RightAnswer])
+def get_right_answers_by_answer_ids(answer_ids: List[int] = Query(default=[]), db: Session = Depends(get_db)):
+  if len(answer_ids) == 0:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="answer ids are required")
+
+  right_answers = db.query(models.RightAnswer).filter(models.RightAnswer.answer_id.in_(answer_ids)).all()
+  return right_answers
+
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.RightAnswer)
-def create_right_answer(answer_id: int, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
+def create_right_answer(payload: schemas.RightAnswerCreate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
   fetch_user(user_id)
+  answer_id = payload.answer_id
 
   answer = db.query(models.Answer).filter(models.Answer.id == answer_id).first()
   if not answer:

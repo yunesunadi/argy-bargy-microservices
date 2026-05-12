@@ -78,3 +78,28 @@ def delete_answer(id: int, access_token: str) -> int:
     response = client.delete(url, headers=headers)
   response.raise_for_status()
   return response.status_code
+
+def fetch_right_answers_by_answer_ids(answer_ids: List[int], access_token: str) -> list[dict[str, Any]]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/right_answers/by_answer_ids"
+  params: dict[str, Any] = {"answer_ids": answer_ids}
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def create_right_answer(answer_id: int, access_token: str) -> dict[str, Any]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/right_answers/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.post(url, json={"answer_id": answer_id}, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def delete_right_answer(right_answer_id: int, access_token: str) -> int:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/right_answers/{right_answer_id}"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.delete(url, headers=headers)
+  response.raise_for_status()
+  return response.status_code
