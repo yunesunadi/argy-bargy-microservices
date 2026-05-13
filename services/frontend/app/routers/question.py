@@ -393,8 +393,17 @@ def get_add_question_page(request: Request):
       },
     })
 
-  tags = fetch_tags()
-  tags_json = json.dumps(tags)
+  try:
+    tags = fetch_tags()
+    tags_json = json.dumps(tags)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="questions/add.html", context={
+      "tags_json": json.dumps([]),
+      "toast": {
+        "type": "error",
+        "message": f"question-service failed: {exc}",
+      },
+    })
 
   return templates.TemplateResponse(
     request=request, 

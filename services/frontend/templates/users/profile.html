@@ -11,7 +11,7 @@
 
 <div class="row mb-4">
   <div class="col-md-4 col-xl-3">
-    <img src="{{ url_for('static', path='images/' + user.image if user.image else 'default.jpg') }}" class="d-block mx-auto bg-light border rounded p-2" width="200" height="200">
+    <img src="{{ url_for('static', path='images/' + user.image if user.image else 'images/default.jpg') }}" class="d-block mx-auto bg-light border rounded p-2" width="200" height="200">
   </div>
   
   <div class="col-md-5 col-xl-6 mt-3 mt-md-0">
@@ -31,12 +31,12 @@
   <div class="col-md-3 col-xl-3 mt-3 mt-md-0">
     <div class="d-flex gap-4 mb-3">
       <div>
-        <h5 class="fw-bold  mb-0">{{ user.question_count }}</h5>
-        <small>{% if user.question_count == 1 %}question{% else %}questions{% endif %}</small>
+        <h5 class="fw-bold  mb-0">{{ question_count }}</h5>
+        <small>{% if question_count == 1 %}question{% else %}questions{% endif %}</small>
       </div>
       <div>
-        <h5 class="fw-bold mb-0">{{ user.answer_count }}</h5>
-        <small>{% if user.answer_count == 1 %}answer{% else %}answers{% endif %}</small>
+        <h5 class="fw-bold mb-0">{{ answer_count }}</h5>
+        <small>{% if answer_count == 1 %}answer{% else %}answers{% endif %}</small>
       </div>
     </div>
     
@@ -67,7 +67,7 @@
       {% endif %}
       <tr>
         <td class="pe-2"><i class="fa-solid fa-clock-rotate-left"></i></td>
-        <td>Member since {{ user.created_at.strftime('%B %Y') }}</td>
+        <td>Member since {{ user.created_at }}</td>
       </tr>
     </table>
   </div>
@@ -83,7 +83,7 @@
   <div class="col-sm-6">
     <h6 class="fw-bold">
       <a href="{{ base_url }}/questions" class="text-decoration-none">Questions</a>
-      <span class="text-muted fw-normal">({{ user.question_count }})</span>
+      <span class="text-muted fw-normal">({{ question_count }})</span>
     </h6>
     <hr>
     {% for question in questions %}
@@ -92,14 +92,14 @@
         class="border {% if question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 me-2 small" 
         title="{% if question.has_right_answer %}Has accepted answer{% else %}Vote count{% endif %}"
       >
-        {{ question.upvotes_count - question.downvotes_count }}
+        {{ question.vote_stats.upvotes_count - question.vote_stats.downvotes_count }}
       </div>
       <a class="text-decoration-none text-truncate" href="/questions/detail/{{ question.id }}">
         {{ question.title }}
       </a>
     </div>
     {% endfor %}
-    {% if user.question_count > 5 %}
+    {% if question_count > 5 %}
     <a href="{{ base_url }}/questions" class="text-decoration-none">View more &raquo;</a>
     {% endif %}
   </div>
@@ -108,7 +108,7 @@
   <div class="col-sm-6 mt-4 mt-sm-0">
     <h6 class="fw-bold">
       <a href="{{ base_url }}/answers" class="text-decoration-none">Answers</a>
-      <span class="text-muted fw-normal">({{ user.answer_count }})</span>
+      <span class="text-muted fw-normal">({{ answer_count }})</span>
     </h6>
     <hr>
     {% for answer in answers %}
@@ -117,14 +117,14 @@
         class="border {% if answer.is_accepted %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 me-2 small"
         title="{% if answer.is_accepted %}Accepted answer{% else %}Vote count{% endif %}"
       >
-        {{ answer.upvotes_count - answer.downvotes_count }}
+        {{ answer.vote_stats.upvotes_count - answer.vote_stats.downvotes_count }}
       </div>
       <a class="text-decoration-none text-truncate" href="/questions/detail/{{ answer.question_id }}#ans{{ answer.id }}">
-        {{ answer.question.title }}
+        {{ answer.question_title }}
       </a>
     </div>
     {% endfor %}
-    {% if user.answer_count > 5 %}
+    {% if answer_count > 5 %}
     <a href="{{ base_url }}/answers" class="text-decoration-none">View more &raquo;</a>
     {% endif %}
   </div>

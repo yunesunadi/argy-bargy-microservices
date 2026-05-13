@@ -1,9 +1,11 @@
 from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from ..core.templates import templates
+from ..oauth2 import is_authenticated_request, get_current_user
 from ..clients.user_client import fetch_users
-from ..clients.question_client import fetch_questions_by_author
-from ..clients.answer_client import fetch_answers_by_author
+from ..clients.question_client import fetch_questions_by_author, fetch_questions
+from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids
+from ..clients.interaction_client import fetch_votes_stats_by_entity_ids
 from ..clients.user_client import auth_service_register, auth_service_login
 import httpx
 import re
@@ -186,3 +188,73 @@ def logout_user(request: Request):
   response = RedirectResponse(url="/", status_code=303)
   response.delete_cookie(key="access_token")
   return response
+
+@router.get("/users/profile", response_class=HTMLResponse)
+def get_profile_page(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your profile.",
+      },
+    })
+
+  page_path = "users/profile.html"
+  user = get_current_user(request)
+
+  errors = []
+
+  try:
+    questions = fetch_questions_by_author(author_id=user["id"])
+    all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"question-service: {exc}")
+
+  try:
+    answers = fetch_answers_by_author(author_id=user["id"])
+    answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[q["id"] for q in questions])
+    answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
+    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
+    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service: {exc}")
+
+  question_ids = [q["id"] for q in questions]
+  answer_ids = [a["id"] for a in answers]
+  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
+  
+  try:
+    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
+    question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
+    answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids)
+    answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
+  except Exception as exc:
+    errors.append(f"interaction-service: {exc}")
+
+  for question in questions:
+    question["vote_stats"] = question_votes_stats.get(question["id"], default_vote_stats)
+    question["has_right_answer"] = answer_stats_for_questions.get(question["id"], {}).get("has_right_answer", False)
+
+  for answer in answers:
+    answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
+    answer["question_title"] = all_question_titles.get(answer["question_id"], "")
+    answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "Profile fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "questions": questions,
+      "answers": answers,
+      "question_count": len(questions),
+      "answer_count": len(answers),
+      "toast": toast,
+    },
+  )
