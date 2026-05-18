@@ -78,22 +78,22 @@ def tag_detail(
     if len(question_ids) > 0:
       raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
       answer_stats = {int(k): v for k, v in raw.items()}
-  except Exception as exc:
-    errors.append(f"answer-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
 
   try:
     if len(question_ids) > 0:
       raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
       vote_stats = {int(k): v for k, v in raw.get("question", {}).items()}
-  except Exception as exc:
-    errors.append(f"interaction-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
 
   try:
     if len(author_ids) > 0:
       users = fetch_users_info_by_user_ids(user_ids=author_ids)
       users_info_dict = {user["id"]: user for user in users}
-  except Exception as exc:
-    errors.append(f"user-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"user-service failed: {exc}")
 
   default_answer_stats = {"has_right_answer": False, "answers_count": 0}
   default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}

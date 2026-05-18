@@ -105,20 +105,20 @@ def questions_list(
   try:
     raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
     answer_stats = {int(k): v for k, v in raw.items()}
-  except Exception as exc:
-    errors.append(f"answer-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
 
   try:
     raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
     vote_stats = {int(k): v for k, v in raw.get("question", {}).items()}
-  except Exception as exc:
-    errors.append(f"interaction-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
 
   try:
     users = fetch_users_info_by_user_ids(user_ids=author_ids)
     users_info_dict = {user["id"]: user for user in users}
-  except Exception as exc:
-    errors.append(f"user-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"user-service failed: {exc}")
 
   default_answer_stats = {"has_right_answer": False, "answers_count": 0}
   default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
@@ -192,20 +192,20 @@ def unanswered_questions_list(
   try:
     raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
     answer_stats = {int(k): v for k, v in raw.items()}
-  except Exception as exc:
-    errors.append(f"answer-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
 
   try:
     raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
     vote_stats = {int(k): v for k, v in raw.get("question", {}).items()}
-  except Exception as exc:
-    errors.append(f"interaction-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
 
   try:
     users = fetch_users_info_by_user_ids(user_ids=author_ids)
     users_info_dict = {user["id"]: user for user in users}
-  except Exception as exc:
-    errors.append(f"user-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"user-service failed: {exc}")
 
   default_answer_stats = {"has_right_answer": False, "answers_count": 0}
   default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
@@ -272,8 +272,8 @@ def question_detail(
     if len(answers) > 0:
       right_answers_list = fetch_right_answers_by_answer_ids(answer_ids=[answer["id"] for answer in answers], access_token=token)
       right_answers = {int(r["answer_id"]): r for r in right_answers_list}
-  except Exception as exc:
-    errors.append(f"answer-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
 
   question_comments: list = []
   answer_comments: list = []
@@ -321,8 +321,8 @@ def question_detail(
       answer_vote_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
       answer_comments = fetch_comments_by_entity_ids(entity="answer", entity_ids=[answer["id"] for answer in answers])
 
-  except Exception as exc:
-    errors.append(f"interaction-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
 
   try:
     question_users = fetch_users_info_by_user_ids(user_ids=[question["author_id"]])
@@ -335,8 +335,8 @@ def question_detail(
       answer_users_info_dict = {user["id"]: user for user in answer_users}
       answer_comment_users = fetch_users_info_by_user_ids(user_ids=[answer_comment["author_id"] for answer_comment in answer_comments])
       answer_comment_users_info_dict = {user["id"]: user for user in answer_comment_users}
-  except Exception as exc:
-    errors.append(f"user-service: {exc}")
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"user-service failed: {exc}")
 
   if len(answers) > 0:
     for answer_comment in answer_comments:

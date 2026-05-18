@@ -23,16 +23,16 @@
       class="border {% if answer.is_accepted %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 py-1"
       title="{% if answer.is_accepted %}Accepted answer{% else %}Vote count{% endif %}"
     >
-      {{ answer.upvotes_count - answer.downvotes_count }}
+      {{ answer.vote_stats.upvotes_count - answer.vote_stats.downvotes_count }}
     </div>
     <small class="text-muted">votes</small>
   </div>
   <div class="flex-grow-1">
     <a class="text-decoration-none" href="/questions/detail/{{ answer.question_id }}#ans{{ answer.id }}">
-      {{ answer.question.title }}
+      {{ answer.question_title }}
     </a>
     <br>
-    <p class="text-muted small mt-1 mb-0">answered {{ answer.created_at | localtime }}</p>
+    <p class="text-muted small mt-1 mb-0">answered {{ answer.created_at }}</p>
   </div>
   {% if is_own_profile %}
   <div class="ms-3">

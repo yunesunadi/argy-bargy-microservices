@@ -2,7 +2,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from ..core.templates import templates
 from ..oauth2 import is_authenticated_request, get_current_user
-from ..clients.user_client import fetch_users
+from ..clients.user_client import fetch_users, fetch_user
 from ..clients.question_client import fetch_questions_by_author, fetch_questions
 from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids
@@ -189,6 +189,48 @@ def logout_user(request: Request):
   response.delete_cookie(key="access_token")
   return response
 
+def get_profile_data(user: dict):
+  errors = []
+
+  try:
+    questions = fetch_questions_by_author(author_id=user["id"])
+    all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"question-service failed: {exc}")
+
+  try:
+    answers = fetch_answers_by_author(author_id=user["id"])
+    answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[q["id"] for q in questions])
+    answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
+    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
+    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  question_ids = [q["id"] for q in questions]
+  answer_ids = [a["id"] for a in answers]
+  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
+    
+  try:
+    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
+    question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
+    answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids)
+    answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  for question in questions:
+    question["vote_stats"] = question_votes_stats.get(question["id"], default_vote_stats)
+    question["has_right_answer"] = answer_stats_for_questions.get(question["id"], {}).get("has_right_answer", False)
+
+  for answer in answers:
+    answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
+    answer["question_title"] = all_question_titles.get(answer["question_id"], "")
+    answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
+
+  return questions, answers, errors
+
+
 @router.get("/users/profile", response_class=HTMLResponse)
 def get_profile_page(request: Request):
   if not is_authenticated_request(request):
@@ -202,43 +244,7 @@ def get_profile_page(request: Request):
   page_path = "users/profile.html"
   user = get_current_user(request)
 
-  errors = []
-
-  try:
-    questions = fetch_questions_by_author(author_id=user["id"])
-    all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
-  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-    errors.append(f"question-service: {exc}")
-
-  try:
-    answers = fetch_answers_by_author(author_id=user["id"])
-    answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[q["id"] for q in questions])
-    answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
-    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
-    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
-  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-    errors.append(f"answer-service: {exc}")
-
-  question_ids = [q["id"] for q in questions]
-  answer_ids = [a["id"] for a in answers]
-  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
-  
-  try:
-    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
-    question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
-    answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids)
-    answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
-  except Exception as exc:
-    errors.append(f"interaction-service: {exc}")
-
-  for question in questions:
-    question["vote_stats"] = question_votes_stats.get(question["id"], default_vote_stats)
-    question["has_right_answer"] = answer_stats_for_questions.get(question["id"], {}).get("has_right_answer", False)
-
-  for answer in answers:
-    answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
-    answer["question_title"] = all_question_titles.get(answer["question_id"], "")
-    answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
+  questions, answers, errors = get_profile_data(user)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -255,6 +261,224 @@ def get_profile_page(request: Request):
       "answers": answers,
       "question_count": len(questions),
       "answer_count": len(answers),
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}", response_class=HTMLResponse)
+def get_user_profile(request: Request, user_id: int):
+  page_path = "users/profile.html"
+
+  try:
+    user = fetch_user(user_id=user_id)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="users/profile.html", context={
+      "toast": {
+        "type": "error",
+        "message": f"user-service failed: {exc}",
+      },
+    })
+
+  questions, answers, errors = get_profile_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "Profile fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "questions": questions,
+      "answers": answers,
+      "question_count": len(questions),
+      "answer_count": len(answers),
+      "toast": toast,
+    },
+  )
+
+def get_user_questions_data(user: dict):
+  errors = []
+
+  try:
+    questions = fetch_questions_by_author(author_id=user["id"])
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"question-service failed: {exc}")
+
+  question_ids = [q["id"] for q in questions]
+  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
+
+  try:
+    answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[q["id"] for q in questions])
+    answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  try:
+    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
+    question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  for question in questions:
+    question["vote_stats"] = question_votes_stats.get(question["id"], default_vote_stats)
+    question["has_right_answer"] = answer_stats_for_questions.get(question["id"], {}).get("has_right_answer", False)
+  
+  return questions, errors
+
+@router.get("/users/profile/questions", response_class=HTMLResponse)
+def get_profile_questions(request: Request):
+  page_path = "users/user-questions.html"
+  user = get_current_user(request)
+
+  questions, errors = get_user_questions_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's questions fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "questions": questions,
+      "toast": toast,
+      "total": len(questions),
+      "per_page": 5,
+      "page": 1,
+    },
+  )
+
+
+@router.get("/users/view/{user_id}/questions", response_class=HTMLResponse)
+def get_user_questions(request: Request, user_id: int):
+  page_path = "users/user-questions.html"
+
+  try:
+    user = fetch_user(user_id=user_id)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="users/user-questions.html", context={
+      "toast": {
+        "type": "error",
+        "message": f"user-service failed: {exc}",
+      },
+    })
+
+  questions, errors = get_user_questions_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's questions fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "questions": questions,
+      "toast": toast,
+      "total": len(questions),
+      "per_page": 5,
+      "page": 1,
+    },
+  )
+
+def get_user_answers_data(user: dict):
+  errors = []
+
+  try:
+    all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"question-service failed: {exc}")
+
+  try:
+    answers = fetch_answers_by_author(author_id=user["id"])
+    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
+    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  answer_ids = [a["id"] for a in answers]
+  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
+
+  try:
+    answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids)
+    answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  for answer in answers:
+    answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
+    answer["question_title"] = all_question_titles.get(answer["question_id"], "")
+    answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
+
+  return answers, errors
+
+@router.get("/users/profile/answers", response_class=HTMLResponse)
+def get_user_answers(request: Request):
+  page_path = "users/user-answers.html"
+  user = get_current_user(request)
+
+  answers, errors = get_user_answers_data(user)
+  
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "Profile fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "answers": answers,
+      "total": len(answers),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}/answers", response_class=HTMLResponse)
+def get_user_answers(request: Request, user_id: int):
+  page_path = "users/user-answers.html"
+
+  try:
+    user = fetch_user(user_id=user_id)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="users/user-answers.html", context={
+      "toast": {
+        "type": "error",
+        "message": f"user-service failed: {exc}",
+      },
+    })
+
+  answers, errors = get_user_answers_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "Profile fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "answers": answers,
+      "total": len(answers),
+      "per_page": 5,
+      "page": 1,
       "toast": toast,
     },
   )
