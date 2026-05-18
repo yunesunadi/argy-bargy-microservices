@@ -23,6 +23,14 @@ def fetch_questions(
   response.raise_for_status()
   return response.json()
 
+def fetch_questions_by_ids(ids: list[int]) -> list[dict[str, Any]]:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/by_ids"
+  params: dict[str, Any] = {"ids": ids}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
 def fetch_unanswered_questions(
   *,
   limit: int = None,

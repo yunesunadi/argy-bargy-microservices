@@ -2,11 +2,10 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse
 from ..core.templates import templates
 from ..oauth2 import is_authenticated_request, get_current_user
-from ..clients.user_client import fetch_users, fetch_user
-from ..clients.question_client import fetch_questions_by_author, fetch_questions
+from ..clients.user_client import fetch_users, fetch_user, auth_service_register, auth_service_login
+from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids
 from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids
-from ..clients.interaction_client import fetch_votes_stats_by_entity_ids
-from ..clients.user_client import auth_service_register, auth_service_login
+from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id
 import httpx
 import re
 
@@ -331,6 +330,14 @@ def get_user_questions_data(user: dict):
 
 @router.get("/users/profile/questions", response_class=HTMLResponse)
 def get_profile_questions(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your profile.",
+      },
+    })
+
   page_path = "users/user-questions.html"
   user = get_current_user(request)
 
@@ -423,7 +430,15 @@ def get_user_answers_data(user: dict):
   return answers, errors
 
 @router.get("/users/profile/answers", response_class=HTMLResponse)
-def get_user_answers(request: Request):
+def get_profile_answers(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your profile.",
+      },
+    })
+
   page_path = "users/user-answers.html"
   user = get_current_user(request)
 
@@ -431,7 +446,7 @@ def get_user_answers(request: Request):
   
   toast = {
     "type": "success" if not errors else "warning",
-    "message": "Profile fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+    "message": "User's answers fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
   }
 
   return templates.TemplateResponse(
@@ -466,7 +481,7 @@ def get_user_answers(request: Request, user_id: int):
 
   toast = {
     "type": "success" if not errors else "warning",
-    "message": "Profile fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+    "message": "User's answers fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
   }
 
   return templates.TemplateResponse(
@@ -477,6 +492,111 @@ def get_user_answers(request: Request, user_id: int):
       "is_own_profile": False,
       "answers": answers,
       "total": len(answers),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+def get_user_comments_data(user: dict):
+  errors = []
+  comments = []
+  comment_questions = []
+
+  try:
+    comments = fetch_comments_by_entity_and_user_id(entity="question", user_id=user["id"])
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  try:
+    comment_questions = fetch_questions_by_ids([c["entity_id"] for c in comments])
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"question-service failed: {exc}")
+
+  try:
+    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=[q["id"] for q in comment_questions])
+    question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  try:
+    answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[q["id"] for q in comment_questions])
+    answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
+
+  for cq in comment_questions:
+    cq["comment_id"] = next((c["id"] for c in comments if c["entity_id"] == cq["id"]), None)
+    cq["vote_stats"] = question_votes_stats.get(cq["id"], default_vote_stats)
+    cq["has_right_answer"] = answer_stats_for_questions.get(cq["id"], {}).get("has_right_answer", False)
+
+  return comment_questions, errors
+
+@router.get("/users/profile/question-comments", response_class=HTMLResponse)
+def get_profile_comments(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your profile.",
+      },
+    })
+
+  page_path = "users/user-question-comments.html"
+  user = get_current_user(request)
+
+  comment_questions, errors = get_user_comments_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's question comments fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "comment_questions": comment_questions,
+      "total": len(comment_questions),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}/question-comments", response_class=HTMLResponse)
+def get_user_comments(request: Request, user_id: int):
+  page_path = "users/user-question-comments.html"
+
+  try:
+    user = fetch_user(user_id=user_id)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="users/user-question-comments.html", context={
+      "toast": {
+        "type": "error",
+        "message": f"user-service failed: {exc}",
+      },
+    })
+
+  comment_questions, errors = get_user_comments_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's question comments fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "comment_questions": comment_questions,
+      "total": len(comment_questions),
       "per_page": 5,
       "page": 1,
       "toast": toast,

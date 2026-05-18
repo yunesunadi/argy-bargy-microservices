@@ -16,29 +16,29 @@
 
 <p class="text-muted">{{ total }} question comments</p>
 
-{% for comment in comments %}
+{% for comment_question in comment_questions %}
 <div class="d-flex align-items-start mb-3 pb-3 {% if not loop.last %}border-bottom{% endif %}">
   <div class="text-center me-3" style="min-width: 60px;">
     <div 
-      class="border {% if comment.question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 py-1"
+      class="border {% if comment_question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 py-1"
       title="Question vote count"
     >
-      {{ comment.question.upvotes_count - comment.question.downvotes_count }}
+      {{ comment_question.vote_stats.upvotes_count - comment_question.vote_stats.downvotes_count }}
     </div>
     <small class="text-muted">votes</small>
   </div>
   <div class="flex-grow-1">
-    <a class="text-decoration-none" href="/questions/detail/{{ comment.question_id }}#que-com{{ comment.id }}">
-      {{ comment.question.title }}
+    <a class="text-decoration-none" href="/questions/detail/{{ comment_question.id }}#que-com{{ comment_question.comment_id }}">
+      {{ comment_question.title }}
     </a>
     <div class="small text-muted mt-1">
-      {{ comment.body | truncate(100) | safe }}
+      {{ comment_question.body | truncate(100) | safe }}
     </div>
-    <small class="text-muted">commented {{ comment.created_at }}</small>
+    <small class="text-muted">commented {{ comment_question.created_at }}</small>
   </div>
   {% if is_own_profile %}
   <div class="ms-3">
-    <a href="/users/profile/question-comments/detail/{{ comment.id }}" class="btn btn-sm btn-outline-secondary">Edit</a>
+    <a href="/users/profile/question-comments/detail/{{ comment_question.comment_id }}" class="btn btn-sm btn-outline-secondary">Edit</a>
   </div>
   {% endif %}
 </div>

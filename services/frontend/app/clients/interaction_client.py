@@ -57,6 +57,17 @@ def fetch_votes_by_entity_and_entity_ids_and_user_id(
   response.raise_for_status()
   return response.json()
 
+def fetch_comments_by_entity_and_user_id(
+  entity: Any,
+  user_id: int,
+) -> dict[str, Any]:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/comments/entity_and_user_id"
+  params: dict[str, Any] = {"entity": entity, "user_id": user_id}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
 def create_vote(
   entity: Any,
   entity_id: int,

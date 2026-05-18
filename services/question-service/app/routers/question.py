@@ -30,6 +30,21 @@ def get_questions(
 
   return questions
 
+@router.get("/by_ids", response_model=List[schemas.Question])
+def get_questions_by_ids(
+  ids: List[int] = Query(default=[]),
+  db: Session = Depends(get_db)
+):
+  if not ids:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ids are required")
+
+  questions = db.query(models.Question).filter(models.Question.id.in_(ids)).all()
+
+  for question in questions:
+    question.tags = get_tags_for_question(question, db)
+
+  return questions
+
 @router.get("/unanswered", response_model=List[schemas.Question])
 def get_unanswered_questions(
   db: Session = Depends(get_db), 

@@ -31,6 +31,11 @@ def get_comments(
 
   return comments
 
+@router.get("/entity_and_user_id", response_model=List[schemas.Comment])
+def get_comment_by_entity_and_user_id(entity: EntityType, user_id: int, db: Session = Depends(get_db)):
+  comments = db.query(models.Comment).filter(models.Comment.entity == entity, models.Comment.author_id == user_id).all()
+  return comments
+
 @router.get("/{id}", response_model=schemas.Comment)
 def get_comment(id: int, db: Session = Depends(get_db)):
   comment = db.query(models.Comment).filter(models.Comment.id == id).first()
