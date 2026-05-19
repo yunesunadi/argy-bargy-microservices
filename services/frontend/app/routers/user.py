@@ -4,7 +4,7 @@ from ..core.templates import templates
 from ..oauth2 import is_authenticated_request, get_current_user
 from ..clients.user_client import fetch_users, fetch_user, auth_service_register, auth_service_login
 from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids
-from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids
+from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id
 import httpx
 import re
@@ -196,13 +196,18 @@ def get_profile_data(user: dict):
     all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"question-service failed: {exc}")
+  
+  if not questions:
+    return [], [], errors
 
   try:
     answers = fetch_answers_by_author(author_id=user["id"])
     answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[q["id"] for q in questions])
     answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
-    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
-    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+
+    if len(answers) > 0:
+      answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
+      answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"answer-service failed: {exc}")
 
@@ -213,8 +218,10 @@ def get_profile_data(user: dict):
   try:
     question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
     question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
-    answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids)
-    answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
+
+    if len(answers) > 0:
+      answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids)
+      answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"interaction-service failed: {exc}")
 
@@ -222,10 +229,11 @@ def get_profile_data(user: dict):
     question["vote_stats"] = question_votes_stats.get(question["id"], default_vote_stats)
     question["has_right_answer"] = answer_stats_for_questions.get(question["id"], {}).get("has_right_answer", False)
 
-  for answer in answers:
-    answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
-    answer["question_title"] = all_question_titles.get(answer["question_id"], "")
-    answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
+  if len(answers) > 0:
+    for answer in answers:
+      answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
+      answer["question_title"] = all_question_titles.get(answer["question_id"], "")
+      answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
 
   return questions, answers, errors
 
@@ -306,6 +314,9 @@ def get_user_questions_data(user: dict):
     questions = fetch_questions_by_author(author_id=user["id"])
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"question-service failed: {exc}")
+
+  if not questions:
+    return [], errors
 
   question_ids = [q["id"] for q in questions]
   default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
@@ -402,12 +413,14 @@ def get_user_answers_data(user: dict):
   errors = []
 
   try:
-    all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
+    answers = fetch_answers_by_author(author_id=user["id"])
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-    errors.append(f"question-service failed: {exc}")
+    errors.append(f"answer-service failed: {exc}")
+
+  if not answers:
+    return [], errors
 
   try:
-    answers = fetch_answers_by_author(author_id=user["id"])
     answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
     answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -421,6 +434,11 @@ def get_user_answers_data(user: dict):
     answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"interaction-service failed: {exc}")
+
+  try:
+    all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"question-service failed: {exc}")
 
   for answer in answers:
     answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
@@ -498,7 +516,7 @@ def get_user_answers(request: Request, user_id: int):
     },
   )
 
-def get_user_comments_data(user: dict):
+def get_user_question_comments_data(user: dict):
   errors = []
   comments = []
   comment_questions = []
@@ -507,6 +525,9 @@ def get_user_comments_data(user: dict):
     comments = fetch_comments_by_entity_and_user_id(entity="question", user_id=user["id"])
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"interaction-service failed: {exc}")
+
+  if not comments:
+    return [], errors
 
   try:
     comment_questions = fetch_questions_by_ids([c["entity_id"] for c in comments])
@@ -529,13 +550,14 @@ def get_user_comments_data(user: dict):
 
   for cq in comment_questions:
     cq["comment_id"] = next((c["id"] for c in comments if c["entity_id"] == cq["id"]), None)
+    cq["comment_body"] = next((c["body"] for c in comments if c["entity_id"] == cq["id"]), "")
     cq["vote_stats"] = question_votes_stats.get(cq["id"], default_vote_stats)
     cq["has_right_answer"] = answer_stats_for_questions.get(cq["id"], {}).get("has_right_answer", False)
 
   return comment_questions, errors
 
 @router.get("/users/profile/question-comments", response_class=HTMLResponse)
-def get_profile_comments(request: Request):
+def get_profile_question_comments(request: Request):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -547,7 +569,7 @@ def get_profile_comments(request: Request):
   page_path = "users/user-question-comments.html"
   user = get_current_user(request)
 
-  comment_questions, errors = get_user_comments_data(user)
+  comment_questions, errors = get_user_question_comments_data(user)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -569,7 +591,7 @@ def get_profile_comments(request: Request):
   )
 
 @router.get("/users/view/{user_id}/question-comments", response_class=HTMLResponse)
-def get_user_comments(request: Request, user_id: int):
+def get_user_question_comments(request: Request, user_id: int):
   page_path = "users/user-question-comments.html"
 
   try:
@@ -582,7 +604,7 @@ def get_user_comments(request: Request, user_id: int):
       },
     })
 
-  comment_questions, errors = get_user_comments_data(user)
+  comment_questions, errors = get_user_question_comments_data(user)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -597,6 +619,121 @@ def get_user_comments(request: Request, user_id: int):
       "is_own_profile": False,
       "comment_questions": comment_questions,
       "total": len(comment_questions),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+def get_user_answer_comments_data(user: dict):
+  errors = []
+  comments = []
+  comment_answers = []
+
+  try:
+    comments = fetch_comments_by_entity_and_user_id(entity="answer", user_id=user["id"])
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  if not comments:
+    return [], errors
+
+  try:
+    comment_answers = fetch_answers_by_ids([c["entity_id"] for c in comments])
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  try:
+    answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=[a["id"] for a in comment_answers])
+    answer_votes_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  try:
+    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in comment_answers])
+    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  try:
+    all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"question-service failed: {exc}")
+
+  default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
+
+  for ca in comment_answers:
+    ca["comment_id"] = next((c["id"] for c in comments if c["entity_id"] == ca["id"]), None)
+    ca["comment_body"] = next((c["body"] for c in comments if c["entity_id"] == ca["id"]), "")
+    ca["question_title"] = all_question_titles.get(ca["question_id"], "")
+    ca["vote_stats"] = answer_votes_stats.get(ca["id"], default_vote_stats)
+    ca["is_accepted"] = answer_stats_for_answers.get(ca["id"], {}).get("has_right_answer", False)
+
+  return comment_answers, errors
+
+@router.get("/users/profile/answer-comments", response_class=HTMLResponse)
+def get_profile_answer_comments(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your profile.",
+      },
+    })
+
+  page_path = "users/user-answer-comments.html"
+  user = get_current_user(request)
+
+  comment_answers, errors = get_user_answer_comments_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's answer comments fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "comment_answers": comment_answers,
+      "total": len(comment_answers),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}/answer-comments", response_class=HTMLResponse)
+def get_user_answer_comments(request: Request, user_id: int):
+  page_path = "users/user-answer-comments.html"
+
+  try:
+    user = fetch_user(user_id=user_id)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="users/user-answer-comments.html", context={
+      "toast": {
+        "type": "error",
+        "message": f"user-service failed: {exc}",
+      },
+    })
+
+  comment_answers, errors = get_user_answer_comments_data(user)
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's answer comments fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "comment_answers": comment_answers,
+      "total": len(comment_answers),
       "per_page": 5,
       "page": 1,
       "toast": toast,

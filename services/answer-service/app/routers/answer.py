@@ -56,6 +56,18 @@ def get_question_ids_list(db: Session = Depends(get_db)):
   answers = db.query(models.Answer).all()
   return [answer.question_id for answer in answers]
 
+@router.get("/by_ids", response_model=List[schemas.Answer])
+def get_answers_by_ids(
+  ids: List[int] = Query(default=[]),
+  db: Session = Depends(get_db)
+):
+  if not ids:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ids are required")
+
+  answers = db.query(models.Answer).filter(models.Answer.id.in_(ids)).all()
+
+  return answers
+
 @router.get("/author/{author_id}", response_model=List[schemas.Answer])
 def get_answers_by_author(author_id: int, db: Session = Depends(get_db)):
   answers = db.query(models.Answer).filter(models.Answer.author_id == author_id).order_by(models.Answer.created_at.desc()).all()
