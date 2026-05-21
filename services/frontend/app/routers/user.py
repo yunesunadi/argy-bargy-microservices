@@ -1,13 +1,14 @@
 from fastapi import APIRouter, Query, Request
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from ..core.templates import templates
-from ..oauth2 import is_authenticated_request, get_current_user
+from ..oauth2 import is_authenticated_request, get_current_user, optional_access_token
 from ..clients.user_client import fetch_users, fetch_user, auth_service_register, auth_service_login
-from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids
-from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids
-from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id
+from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids, fetch_tags, update_question, fetch_question_detail
+from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids, update_answer, fetch_answer_by_id
+from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id, delete_comment
 import httpx
 import re
+import json
 
 router = APIRouter(tags=["pages"])
 
@@ -409,6 +410,99 @@ def get_user_questions(request: Request, user_id: int):
     },
   )
 
+@router.get("/users/profile/questions/detail/{id}", response_class=HTMLResponse)
+def get_question_detail(request: Request, id: int):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your question details.",
+      },
+    })
+
+  page_path = "users/question-detail.html"
+  user = get_current_user(request)
+
+  try:
+    question = fetch_question_detail(id=id)
+    tags = fetch_tags()
+    selected_tag_ids = [tag["id"] for tag in question["tags"]]
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",
+        "message": f"question-service failed: {exc}",
+      },
+    })
+
+  if question["author_id"] != user["id"]:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",
+        "message": "You are not authorized to edit this question.",
+      },
+    })
+
+  return templates.TemplateResponse(request=request, name=page_path, context={
+    "user": user,
+    "question": question,
+    "tags_json": json.dumps(tags),
+    "selected_tag_ids": selected_tag_ids,
+  })
+
+@router.post("/users/profile/questions/detail/{id}", response_class=HTMLResponse)
+async def edit_question(request: Request, id: int):
+  form = await request.form()
+  title = form["title"]
+  body = form["body"]
+  tags_json = form["tags_json"]
+  tags_raw = json.loads(tags_json) if tags_json else []
+  tag_ids = [int(t) for t in tags_raw]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not title:
+    input_errors.append("Title is required")
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if not tag_ids:
+    input_errors.append("Tags are required")
+  
+  if len(tag_ids) > 4:
+    input_errors.append("You can only add up to 4 tags")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="users/question-detail.html", context={
+      "tags_json": json.dumps(fetch_tags()),
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    update_question(id=id, title=title, body=body, tags=tag_ids, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(request=request, name="users/question-detail.html", context={
+      "tags_json": json.dumps(fetch_tags()),
+      "toast": {
+        "type": "error",
+        "message": f"Failed to update question: {exc}",
+      },
+    })
+
+  return RedirectResponse(url=f"/users/profile/questions", status_code=303)
+
 def get_user_answers_data(user: dict):
   errors = []
 
@@ -515,6 +609,86 @@ def get_user_answers(request: Request, user_id: int):
       "toast": toast,
     },
   )
+
+@router.get("/users/profile/answers/detail/{answer_id}", response_class=HTMLResponse)
+def get_answer_detail(request: Request, answer_id: int):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your answer details.",
+      },
+    })
+
+  page_path = "users/answer-detail.html"
+  user = get_current_user(request)
+
+  try:
+    answer = fetch_answer_by_id(id=answer_id)
+    question = fetch_question_detail(id=answer["question_id"])
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",
+        "message": f"Failed to fetch answer details: {exc}",
+      },
+    })
+
+  if answer["author_id"] != user["id"]:
+    return templates.TemplateResponse(request=request, name=page_path, context={
+      "toast": {
+        "type": "error",
+        "message": "You are not authorized to edit this answer.",
+      },
+    })
+
+  return templates.TemplateResponse(request=request, name=page_path, context={
+     "user": user,
+     "answer": answer,
+     "question_title": question["title"],
+  })
+
+@router.post("/users/profile/answers/detail/{answer_id}", response_class=HTMLResponse)
+async def update_question_answer(request: Request, answer_id: int):
+  form = await request.form()
+  body = form["body"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  input_errors = []
+
+  if not body:
+    input_errors.append("Body is required")
+
+  if input_errors:
+    return templates.TemplateResponse(request=request, name="users/answer-detail.html", context={
+      "toast": {
+        "type": "error",
+        "message": " | ".join(input_errors),
+      },
+    })
+
+  try:
+    update_answer(id=answer_id, body=body, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="users/answer-detail.html",
+      context={
+        "toast": {
+          "type": "error",
+          "message": f"Failed to update question answer: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url=f"/users/profile/answers", status_code=303)
 
 def get_user_question_comments_data(user: dict):
   errors = []
@@ -624,6 +798,20 @@ def get_user_question_comments(request: Request, user_id: int):
       "toast": toast,
     },
   )
+
+@router.post("/users/profile/question-comments/detail/{comment_id}")
+def delete_question_comment(request: Request, comment_id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return JSONResponse(content={"message": "Unauthorized"}, status_code=401)
+
+  try:
+    delete_comment(id=comment_id, access_token=token)
+  except Exception as exc:
+    return JSONResponse(content={"message": f"Failed to delete question comment: {exc}"}, status_code=500)
+
+  return RedirectResponse(url=f"/users/profile/question-comments", status_code=303)
 
 def get_user_answer_comments_data(user: dict):
   errors = []
@@ -739,3 +927,17 @@ def get_user_answer_comments(request: Request, user_id: int):
       "toast": toast,
     },
   )
+
+@router.post("/users/profile/answer-comments/detail/{comment_id}")
+def delete_answer_comment(request: Request, comment_id: int):
+  token = optional_access_token(request)
+
+  if not token:
+    return JSONResponse(content={"message": "Unauthorized"}, status_code=401)
+
+  try:
+    delete_comment(id=comment_id, access_token=token)
+  except Exception as exc:
+    return JSONResponse(content={"message": f"Failed to delete answer comment: {exc}"}, status_code=500)
+
+  return RedirectResponse(url=f"/users/profile/answer-comments", status_code=303)
