@@ -94,3 +94,13 @@ def get_votes_by_entity_and_entity_ids_and_user_id(entity: EntityType, user_id: 
   votes = db.query(models.Vote).filter(models.Vote.entity == entity, models.Vote.entity_id.in_(entity_ids), models.Vote.user_id == user_id).all()
 
   return votes
+
+@router.get("/entity_and_user_id", response_model=Optional[List[schemas.Vote]])
+def get_votes_by_entity_and_user_id(entity: EntityType, user_id: int, db: Session = Depends(get_db)):
+
+  if entity is None:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="entity is missing")
+
+  votes = db.query(models.Vote).filter(models.Vote.entity == entity, models.Vote.user_id == user_id).all()
+
+  return votes

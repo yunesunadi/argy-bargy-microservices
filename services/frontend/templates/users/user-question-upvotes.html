@@ -23,7 +23,7 @@
       class="border {% if upvote.question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 py-1"
       title="{% if upvote.question.has_right_answer %}Has accepted answer{% else %}Vote count{% endif %}"
     >
-      {{ upvote.question.upvotes_count - upvote.question.downvotes_count }}
+      {{ upvote.question.vote_stats.upvotes_count - upvote.question.vote_stats.downvotes_count }}
     </div>
     <small class="text-muted">votes</small>
   </div>
@@ -38,7 +38,7 @@
       </a>
       {% endfor %}
     </div>
-    <p class="text-muted small mt-2 mb-0">upvoted {{ upvote.created_at | localtime }}</p>
+    <p class="text-muted small mt-2 mb-0">upvoted {{ upvote.created_at }}</p>
   </div>
 </div>
 {% endfor %}

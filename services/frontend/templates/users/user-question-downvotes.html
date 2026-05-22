@@ -23,12 +23,12 @@
       class="border {% if downvote.question.has_right_answer %}border-success bg-success text-white{% else %}border-secondary text-muted{% endif %} px-2 py-1"
       title="{% if downvote.question.has_right_answer %}Has accepted answer{% else %}Vote count{% endif %}"
     >
-      {{ downvote.question.upvotes_count - downvote.question.downvotes_count }}
+      {{ downvote.question.vote_stats.upvotes_count - downvote.question.vote_stats.downvotes_count }}
     </div>
     <small class="text-muted">votes</small>
   </div>
   <div>
-    <a class="text-decoration-none" href="/questions/detail/{{ downvote.question_id }}">
+    <a class="text-decoration-none" href="/questions/detail/{{ downvote.question.id }}">
       {{ downvote.question.title }}
     </a>
     <div class="mt-1">
@@ -38,7 +38,7 @@
       </a>
       {% endfor %}
     </div>
-    <p class="text-muted small mt-2 mb-0">downvoted {{ downvote.created_at | localtime }}</p>
+    <p class="text-muted small mt-2 mb-0">downvoted {{ downvote.created_at }}</p>
   </div>
 </div>
 {% endfor %}

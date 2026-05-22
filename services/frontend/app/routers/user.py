@@ -5,7 +5,7 @@ from ..oauth2 import is_authenticated_request, get_current_user, optional_access
 from ..clients.user_client import fetch_users, fetch_user, auth_service_register, auth_service_login
 from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids, fetch_tags, update_question, fetch_question_detail
 from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids, update_answer, fetch_answer_by_id
-from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id, delete_comment
+from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id, delete_comment, fetch_votes_by_entity_and_user_id
 import httpx
 import re
 import json
@@ -346,7 +346,7 @@ def get_profile_questions(request: Request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
         "type": "error",
-        "message": "You must be logged in to view your profile.",
+        "message": "You must be logged in to view your questions.",
       },
     })
 
@@ -547,7 +547,7 @@ def get_profile_answers(request: Request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
         "type": "error",
-        "message": "You must be logged in to view your profile.",
+        "message": "You must be logged in to view your answers.",
       },
     })
 
@@ -736,7 +736,7 @@ def get_profile_question_comments(request: Request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
         "type": "error",
-        "message": "You must be logged in to view your profile.",
+        "message": "You must be logged in to view your question comments.",
       },
     })
 
@@ -865,7 +865,7 @@ def get_profile_answer_comments(request: Request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
         "type": "error",
-        "message": "You must be logged in to view your profile.",
+        "message": "You must be logged in to view your answer comments.",
       },
     })
 
@@ -941,3 +941,346 @@ def delete_answer_comment(request: Request, comment_id: int):
     return JSONResponse(content={"message": f"Failed to delete answer comment: {exc}"}, status_code=500)
 
   return RedirectResponse(url=f"/users/profile/answer-comments", status_code=303)
+
+def get_user_question_votes_data(user: dict, vote_type: str):
+  errors = []
+  question_votes = []
+
+  try:
+    question_votes_raw = fetch_votes_by_entity_and_user_id(entity="question", user_id=user["id"])
+    question_votes = [qv for qv in question_votes_raw if qv["type"] == vote_type]
+  except Exception as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  if len(question_votes) == 0:
+    return [], errors
+
+  try:
+    vote_stats = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=[v["entity_id"] for v in question_votes])
+    vote_stats = {int(k): v for k, v in vote_stats.get("question", {}).items()}
+  except Exception as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  try:
+    questions = fetch_questions_by_ids([v["entity_id"] for v in question_votes])
+    questions_data = {q["id"]: q for q in questions}
+  except Exception as exc:
+    errors.append(f"question-service failed: {exc}")
+
+  try:
+    answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[v["entity_id"] for v in question_votes])
+    answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  questions_result = []
+  votes = []
+
+  for vu in question_votes:
+    q = questions_data.get(vu["entity_id"], {})
+    q["has_right_answer"] = answer_stats_for_questions.get(vu["entity_id"], {}).get("has_right_answer", False)
+    q["vote_stats"] = vote_stats.get(vu["entity_id"], {"upvotes_count": 0, "downvotes_count": 0})
+    questions_result.append(q)
+
+  for vote in question_votes:
+    vote_info = {
+      "id": vote["id"],
+      "question": next((question for question in questions_result if question["id"] == vote["entity_id"]), None),
+      "created_at": vote["created_at"],
+    }
+    votes.append(vote_info)
+
+  return votes, errors
+
+
+@router.get("/users/profile/question-upvotes", response_class=HTMLResponse)
+def get_profile_question_upvotes(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your question upvotes.",
+      },
+    })
+
+  page_path = "users/user-question-upvotes.html"
+  user = get_current_user(request)
+
+  upvotes, errors = get_user_question_votes_data(user, vote_type="up")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's question upvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "upvotes": upvotes,
+      "total": len(upvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}/question-upvotes", response_class=HTMLResponse)
+def get_user_question_upvotes(request: Request, user_id: int):
+  page_path = "users/user-question-upvotes.html"
+  user = fetch_user(user_id)
+
+  upvotes, errors = get_user_question_votes_data(user, vote_type="up")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's question upvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "upvotes": upvotes,
+      "total": len(upvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/profile/question-downvotes", response_class=HTMLResponse)
+def get_profile_question_downvotes(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your question downvotes.",
+      },
+    })
+
+  page_path = "users/user-question-downvotes.html"
+  user = get_current_user(request)
+
+  downvotes, errors = get_user_question_votes_data(user, vote_type="down")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's question downvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "downvotes": downvotes,
+      "total": len(downvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}/question-downvotes", response_class=HTMLResponse)
+def get_user_question_downvotes(request: Request, user_id: int):
+  page_path = "users/user-question-downvotes.html"
+  user = fetch_user(user_id)
+
+  downvotes, errors = get_user_question_votes_data(user, vote_type="down")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's question downvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "downvotes": downvotes,
+      "total": len(downvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+def get_user_answer_votes_data(user: dict, vote_type: str):
+  errors = []
+  answer_votes = []
+
+  try:
+    answer_votes_raw = fetch_votes_by_entity_and_user_id(entity="answer", user_id=user["id"])
+    answer_votes = [qv for qv in answer_votes_raw if qv["type"] == vote_type]
+  except Exception as exc:
+    errors.append(f"interaction-service failed: {exc}")
+
+  if len(answer_votes) == 0:
+    return [], errors
+
+  try:
+    vote_stats = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=[v["entity_id"] for v in answer_votes])
+    vote_stats = {int(k): v for k, v in vote_stats.get("answer", {}).items()}
+  except Exception as exc:
+    errors.append(f"interaction-service failed: {exc}")
+  
+  try:
+    answers = fetch_answers_by_ids([v["entity_id"] for v in answer_votes])
+    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
+    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    errors.append(f"answer-service failed: {exc}")
+
+  try:
+    questions = fetch_questions_by_ids([a["question_id"] for a in answers])
+    questions_data = {answer["id"]: q for answer in answers for q in questions if q["id"] == answer["question_id"]}
+  except Exception as exc:
+    errors.append(f"question-service failed: {exc}")
+
+  answers_result = []
+  votes = []
+
+  for av in answer_votes:
+    a = next((answer for answer in answers if answer["id"] == av["entity_id"]), {})
+    a["question"] = questions_data.get(av["entity_id"], {})
+    a["is_accepted"] = answer_stats_for_answers.get(av["entity_id"], {}).get("has_right_answer", False)
+    a["vote_stats"] = vote_stats.get(av["entity_id"], {"upvotes_count": 0, "downvotes_count": 0})
+    answers_result.append(a)
+
+  for vote in answer_votes:
+    vote_info = {
+      "id": vote["id"],
+      "answer": next((answer for answer in answers_result if answer["id"] == vote["entity_id"]), None),
+      "created_at": vote["created_at"],
+    }
+    votes.append(vote_info)
+  
+  return votes, errors
+
+@router.get("/users/profile/answer-upvotes", response_class=HTMLResponse)
+def get_profile_answer_upvotes(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your answer upvotes.",
+      },
+    })
+
+  page_path = "users/user-answer-upvotes.html"
+  user = get_current_user(request)
+
+  upvotes, errors = get_user_answer_votes_data(user, vote_type="up")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's answer upvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "upvotes": upvotes,
+      "total": len(upvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}/answer-upvotes", response_class=HTMLResponse)
+def get_user_answer_upvotes(request: Request, user_id: int):
+  page_path = "users/user-answer-upvotes.html"
+  user = fetch_user(user_id)
+
+  upvotes, errors = get_user_answer_votes_data(user, vote_type="up")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's answer upvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "upvotes": upvotes,
+      "total": len(upvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/profile/answer-downvotes", response_class=HTMLResponse)
+def get_profile_answer_downvotes(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(request=request, name="auth/login.html", context={
+      "toast": {
+        "type": "error",
+        "message": "You must be logged in to view your answer downvotes.",
+      },
+    })
+
+  page_path = "users/user-answer-downvotes.html"
+  user = get_current_user(request)
+
+  downvotes, errors = get_user_answer_votes_data(user, vote_type="down")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's answer downvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "downvotes": downvotes,
+      "total": len(downvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
+
+@router.get("/users/view/{user_id}/answer-downvotes", response_class=HTMLResponse)
+def get_user_answer_downvotes(request: Request, user_id: int):
+  page_path = "users/user-answer-downvotes.html"
+  user = fetch_user(user_id)
+
+  downvotes, errors = get_user_answer_votes_data(user, vote_type="down")
+
+  toast = {
+    "type": "success" if not errors else "warning",
+    "message": "User's answer downvotes fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+  }
+
+  return templates.TemplateResponse(
+    request=request, 
+    name=page_path, 
+    context={
+      "user": user,
+      "is_own_profile": False,
+      "downvotes": downvotes,
+      "total": len(downvotes),
+      "per_page": 5,
+      "page": 1,
+      "toast": toast,
+    },
+  )
