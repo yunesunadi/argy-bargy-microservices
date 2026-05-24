@@ -96,6 +96,14 @@ def fetch_right_answers_by_answer_ids(answer_ids: List[int], access_token: str) 
   response.raise_for_status()
   return response.json()
 
+def fetch_right_answers_by_user_id(user_id: int) -> list[dict[str, Any]]:
+  url = f"{settings.answer_service_base_url.rstrip('/')}/right_answers/by_user_id"
+  params: dict[str, Any] = {"user_id": user_id}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
 def create_right_answer(answer_id: int, access_token: str) -> dict[str, Any]:
   url = f"{settings.answer_service_base_url.rstrip('/')}/right_answers/"
   headers = {"Authorization": f"Bearer {access_token}"}

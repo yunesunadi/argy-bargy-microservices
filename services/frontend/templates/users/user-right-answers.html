@@ -20,7 +20,7 @@
 <div class="d-flex align-items-start mb-3 pb-3 {% if not loop.last %}border-bottom{% endif %}">
   <div class="text-center me-3" style="min-width: 60px;">
     <div class="border border-success bg-success text-white px-2 py-1" title="Accepted answer">
-      {{ right_answer.upvotes_count - right_answer.downvotes_count }}
+      {{ right_answer.question.vote_stats.upvotes_count - right_answer.question.vote_stats.downvotes_count }}
     </div>
     <small class="text-muted">votes</small>
   </div>
@@ -29,7 +29,7 @@
       {{ right_answer.question.title }}
     </a>
     <br>
-    <small class="text-muted">accepted {{ right_answer.created_at | localtime }}</small>
+    <small class="text-muted">accepted {{ right_answer.created_at }}</small>
   </div>
 </div>
 {% endfor %}

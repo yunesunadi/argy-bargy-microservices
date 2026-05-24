@@ -16,6 +16,11 @@ def get_right_answers_by_answer_ids(answer_ids: List[int] = Query(default=[]), d
   right_answers = db.query(models.RightAnswer).filter(models.RightAnswer.answer_id.in_(answer_ids)).all()
   return right_answers
 
+@router.get("/by_user_id", response_model=List[schemas.RightAnswer])
+def get_right_answers_by_user_id(user_id: int, db: Session = Depends(get_db)):
+  right_answers = db.query(models.RightAnswer).filter(models.RightAnswer.user_id == user_id).all()
+  return right_answers
+
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.RightAnswer)
 def create_right_answer(payload: schemas.RightAnswerCreate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
   fetch_user(user_id)

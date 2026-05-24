@@ -33,16 +33,16 @@
         </svg>
       </span>
       {% endif %}
-      {% if bookmark.question.bookmarks_count > 0 %}
-      <div class="small text-muted">{{ bookmark.question.bookmarks_count }}</div>
+      {% if bookmark.question.bookmark_stats.bookmarks_count > 0 %}
+      <div class="small text-muted">{{ bookmark.question.bookmark_stats.bookmarks_count }}</div>
       {% endif %}
     </div>
     
     <!-- Vote count -->
     <div class="text-center me-2" style="min-width: 50px;">
       <div class="text-muted small">
-        <span class="h5">{{ bookmark.question.upvotes_count - bookmark.question.downvotes_count }}</span><br>
-        vote{% if (bookmark.question.upvotes_count - bookmark.question.downvotes_count) != 1 %}s{% endif %}
+        <span class="h5">{{ bookmark.question.vote_stats.upvotes_count - bookmark.question.vote_stats.downvotes_count }}</span><br>
+        vote{% if (bookmark.question.vote_stats.upvotes_count - bookmark.question.vote_stats.downvotes_count) != 1 %}s{% endif %}
       </div>
     </div>
     
@@ -69,7 +69,7 @@
       </a>
       {% endfor %}
     </div>
-    <p class="text-muted small mt-2 mb-0">bookmarked {{ bookmark.created_at | localtime }}</p>
+    <p class="text-muted small mt-2 mb-0">bookmarked {{ bookmark.created_at }}</p>
   </div>
 </div>
 {% endfor %}

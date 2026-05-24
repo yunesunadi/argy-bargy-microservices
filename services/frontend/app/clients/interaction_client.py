@@ -45,6 +45,16 @@ def fetch_bookmark_by_question_and_user_id(
   response.raise_for_status()
   return response.json()
 
+def fetch_bookmarks_by_user_id(
+  user_id: int,
+) -> dict[str, Any]:
+  url = f"{settings.interaction_service_base_url.rstrip('/')}/bookmarks/by_user_id"
+  params: dict[str, Any] = {"user_id": user_id}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
 def fetch_votes_by_entity_and_entity_ids_and_user_id(
   entity: Any,
   user_id: int,

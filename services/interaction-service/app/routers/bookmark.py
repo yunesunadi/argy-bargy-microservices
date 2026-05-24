@@ -30,6 +30,11 @@ def get_bookmark_by_question_and_user_id(question_id: int, user_id: int, db: Ses
   bookmark = db.query(models.Bookmark).filter(models.Bookmark.question_id == question_id, models.Bookmark.user_id == user_id).first()
   return bookmark
 
+@router.get("/by_user_id", response_model=List[schemas.Bookmark])
+def get_bookmark_by_user_id(user_id: int, db: Session = Depends(get_db)):
+  bookmarks = db.query(models.Bookmark).filter(models.Bookmark.user_id == user_id).all()
+  return bookmarks
+
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Bookmark)
 def create_bookmark(payload: schemas.BookmarkCreate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
   fetch_user(user_id)
