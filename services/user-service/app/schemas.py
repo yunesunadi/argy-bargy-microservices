@@ -35,7 +35,7 @@ class Token(BaseModel):
 
 
 class TokenData(BaseModel):
-  id: Optional[str] = None
+  id: Optional[int] = None
 
 class UserInfo(BaseModel):
   id: int
@@ -45,3 +45,19 @@ class UserInfo(BaseModel):
 
   class Config:
     from_attributes = True
+
+class UserUpdate(BaseModel):
+  name: Optional[str] = None
+  location: Optional[str] = None
+  position: Optional[str] = None
+  about_me: Optional[str] = None
+  website: Optional[str] = None
+  x: Optional[str] = None
+  github: Optional[str] = None
+
+class UserUpdateEmail(BaseModel):
+  email: EmailStr
+
+class UserUpdatePassword(BaseModel):
+  old_password: str
+  password: str

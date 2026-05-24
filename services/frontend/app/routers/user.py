@@ -2,7 +2,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
 from ..core.templates import templates
 from ..oauth2 import is_authenticated_request, get_current_user, optional_access_token
-from ..clients.user_client import fetch_users, fetch_user, auth_service_register, auth_service_login
+from ..clients.user_client import fetch_users, fetch_user, auth_service_register, auth_service_login, update_user, update_user_email, update_user_password
 from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids, fetch_tags, update_question, fetch_question_detail
 from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids, update_answer, fetch_answer_by_id, fetch_right_answers_by_user_id
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id, delete_comment, fetch_votes_by_entity_and_user_id, fetch_bookmarks_by_user_id, fetch_bookmarks_stats_by_question_ids
@@ -307,6 +307,174 @@ def get_user_profile(request: Request, user_id: int):
       "toast": toast,
     },
   )
+
+@router.get("/users/profile/edit", response_class=HTMLResponse)
+def get_profile_edit_page(request: Request):
+  if not is_authenticated_request(request):
+    return templates.TemplateResponse(
+      request=request,
+      name="auth/login.html",
+      context={
+        "toast": {
+          "type": "error",
+          "message": "You must be logged in to edit your profile.",
+        },
+      },
+    )
+
+  user = get_current_user(request)
+
+  return templates.TemplateResponse(
+    request=request,
+    name="users/edit.html",
+    context={
+      "user": user,
+      "is_own_profile": True,
+      "toast": {
+        "type": "success",
+        "message": "Profile fetched successfully.",
+      },
+    },
+  )
+
+@router.post("/users/profile/update", response_class=HTMLResponse)
+async def edit_profile(request: Request):
+  form = await request.form()
+  
+  user = {
+    "name": form["name"],
+    "location": form["location"],
+    "position": form["position"],
+    "about_me": form["about_me"],
+    "website": form["website"],
+    "x": form["x"],
+    "github": form["github"],
+  }
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+
+  try:
+    update_user(user, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="users/edit.html",
+      context={
+        "user": get_current_user(request),
+        "toast": {
+          "type": "error",
+          "message": f"Failed to update user: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url="/users/profile/edit", status_code=303)
+
+@router.post("/users/profile/update/email", response_class=HTMLResponse)
+async def edit_profile_email(request: Request):
+  form = await request.form()
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+  
+  if not form["email"]:
+    return templates.TemplateResponse(
+      request=request,
+      name="users/edit.html",
+      context={
+        "user": get_current_user(request),
+        "toast": {
+          "type": "error",
+          "message": "Email is required",
+        },
+      },
+    )
+  
+  try:
+    update_user_email({ "email": form["email"] }, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="users/edit.html",
+      context={
+        "user": get_current_user(request),
+        "toast": {
+          "type": "error",
+          "message": f"Failed to update user email: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url="/users/profile/edit", status_code=303)
+
+@router.post("/users/profile/update/password", response_class=HTMLResponse)
+async def edit_profile_password(request: Request):
+  form = await request.form()
+  old_password = form["old_password"]
+  password = form["password"]
+  confirm_password = form["confirm_password"]
+
+  token = optional_access_token(request)
+
+  if not token:
+    return RedirectResponse(
+      url=f"/login",
+      status_code=401,
+    )
+  
+  errors = []
+
+  if not old_password:
+    errors.append("Current password is required")
+
+  if not password:
+    errors.append("New password is required")
+  elif len(password) < 8:
+    errors.append("New password must be at least 8 characters long")
+
+  if password != confirm_password:
+    errors.append("New password and confirm password do not match")
+
+  if errors:
+    return templates.TemplateResponse(
+      request=request,
+      name="users/edit.html",
+      context={
+        "user": get_current_user(request),
+        "toast": {
+          "type": "error",
+          "message": " | ".join(errors),
+        },
+      },
+    )
+
+  try:
+    update_user_password({ "password": password, "old_password": old_password }, access_token=token)
+  except Exception as exc:
+    return templates.TemplateResponse(
+      request=request,
+      name="users/edit.html",
+      context={
+        "user": get_current_user(request),
+        "toast": {
+          "type": "error",
+          "message": f"Failed to update user password: {exc}",
+        },
+      },
+    )
+
+  return RedirectResponse(url="/users/profile/edit", status_code=303)
 
 def get_user_questions_data(user: dict):
   errors = []

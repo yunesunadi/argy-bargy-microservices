@@ -3,6 +3,8 @@ from typing import List, Optional
 from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
+from ..oauth2 import get_current_user
+from .. import utils
 
 router = APIRouter(prefix="/users", tags=['Users'])
 
@@ -45,4 +47,45 @@ def get_user(id: int, db: Session = Depends(get_db)):
   if not user:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with id: {id} does not exist")
 
+  return user
+
+@router.put('/', response_model=schemas.UserOut)
+def update_user(user_data: schemas.UserUpdate, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+  user_query = db.query(models.User).filter(models.User.id == current_user.id)
+  user = user_query.first()
+
+  if not user:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with id: {current_user.id} does not exist")
+
+  user_query.update(user_data.model_dump(), synchronize_session=False)
+  db.commit()
+
+  return user_query.first()
+
+@router.put('/email', response_model=schemas.UserOut)
+def update_user(user_data: schemas.UserUpdateEmail, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+  user_query = db.query(models.User).filter(models.User.id == current_user.id)
+  user = user_query.first()
+
+  if not user:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="User not found")
+
+  user.email = user_data.email
+  db.commit()
+  db.refresh(user)
+  return user
+
+@router.put('/password', response_model=schemas.UserOut)
+def update_user(user_data: schemas.UserUpdatePassword, db: Session = Depends(get_db), current_user: models.User = Depends(get_current_user)):
+  user = db.query(models.User).filter(models.User.id == current_user.id).first()
+
+  if not user:
+    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with id: {current_user.id} does not exist")
+
+  if not utils.verify(user_data.old_password, user.password):
+    raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid old password")
+
+  user.password = utils.hash(user_data.password)
+  db.commit()
+  db.refresh(user)
   return user

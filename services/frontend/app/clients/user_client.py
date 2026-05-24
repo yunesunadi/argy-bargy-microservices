@@ -51,3 +51,27 @@ def auth_service_login(user: dict) -> dict:
     response = client.post(url, data=user)
   response.raise_for_status()
   return response.json()
+
+def update_user(user_data: dict, access_token: str) -> dict:
+  url = f"{settings.user_service_base_url.rstrip('/')}/users/"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.put(url, json=user_data, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def update_user_email(user_data: dict, access_token: str) -> dict:
+  url = f"{settings.user_service_base_url.rstrip('/')}/users/email"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.put(url, json=user_data, headers=headers)
+  response.raise_for_status()
+  return response.json()
+
+def update_user_password(user_data: dict, access_token: str) -> dict:
+  url = f"{settings.user_service_base_url.rstrip('/')}/users/password"
+  headers = {"Authorization": f"Bearer {access_token}"}
+  with httpx.Client(timeout=5.0) as client:
+    response = client.put(url, json=user_data, headers=headers)
+  response.raise_for_status()
+  return response.json()
