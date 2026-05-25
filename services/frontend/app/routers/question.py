@@ -98,6 +98,19 @@ def questions_list(
         },
       },
     )
+  
+  if len(questions) == 0:
+    return templates.TemplateResponse(
+      request=request,
+      name=page_path,
+      context={
+        **list_context_base,
+        "toast": {
+          "type": "info",
+          "message": "Questions fetched successfully.",
+        },
+      },
+    )
 
   question_ids = [q["id"] for q in questions]
   author_ids = list(set(q["author_id"] for q in questions))
@@ -169,9 +182,11 @@ def unanswered_questions_list(
 
   try:
     all_question_ids_from_answers = fetch_question_ids_list()
-    all_question_ids = [q["id"] for q in fetch_questions()]
-    question_ids_without_answers = [id for id in all_question_ids if id not in all_question_ids_from_answers]
-    questions = fetch_unanswered_questions(ids=question_ids_without_answers, limit=per_page, skip=skip, search=search)
+
+    if len(all_question_ids_from_answers) > 0:
+      all_question_ids = [q["id"] for q in fetch_questions()]
+      question_ids_without_answers = [id for id in all_question_ids if id not in all_question_ids_from_answers]
+      questions = fetch_unanswered_questions(ids=question_ids_without_answers, limit=per_page, skip=skip, search=search)
 
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     return templates.TemplateResponse(
@@ -182,6 +197,19 @@ def unanswered_questions_list(
         "toast": {
           "type": "error",
           "message": f"question-service failed: {exc}",
+        },
+      },
+    )
+  
+  if len(all_question_ids_from_answers) == 0:
+    return templates.TemplateResponse(
+      request=request,
+      name=page_path,
+      context={
+        **list_context_base,
+        "toast": {
+          "type": "info",
+          "message": "Unanswered questions fetched successfully.",
         },
       },
     )

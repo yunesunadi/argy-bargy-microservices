@@ -198,7 +198,7 @@ def get_profile_data(user: dict):
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"question-service failed: {exc}")
   
-  if not questions:
+  if len(questions) == 0:
     return [], [], errors
 
   try:
@@ -484,7 +484,7 @@ def get_user_questions_data(user: dict):
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"question-service failed: {exc}")
 
-  if not questions:
+  if len(questions) == 0:
     return [], errors
 
   question_ids = [q["id"] for q in questions]
@@ -679,7 +679,7 @@ def get_user_answers_data(user: dict):
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"answer-service failed: {exc}")
 
-  if not answers:
+  if len(answers) == 0:
     return [], errors
 
   try:
@@ -868,7 +868,7 @@ def get_user_question_comments_data(user: dict):
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"interaction-service failed: {exc}")
 
-  if not comments:
+  if len(comments) == 0:
     return [], errors
 
   try:
@@ -991,7 +991,7 @@ def get_user_answer_comments_data(user: dict):
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"interaction-service failed: {exc}")
 
-  if not comments:
+  if len(comments) == 0:
     return [], errors
 
   try:
@@ -1462,7 +1462,7 @@ def get_user_bookmarks_data(user: dict):
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"interaction-service failed: {exc}")
 
-  if not bookmarks:
+  if len(bookmarks) == 0:
     return [], errors
 
   try:
@@ -1570,7 +1570,7 @@ def get_user_right_answers_data(user: dict):
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"answer-service failed: {exc}")
 
-  if not right_answers:
+  if len(right_answers) == 0:
     return [], errors
   
   try:
