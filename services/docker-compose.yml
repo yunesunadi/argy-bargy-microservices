@@ -1,12 +1,4 @@
 services:
-  answer-service:
-    build: ./answer-service
-    ports:
-      - 8002:8002
-  interaction-service:
-    build: ./interaction-service
-    ports:
-      - 8003:8003
   question-service:
     build: ./question-service
     ports:
@@ -14,4 +6,12 @@ services:
   user-service:
     build: ./user-service
     ports:
-      - 8001:8001
+      - 8001:8000
+  answer-service:
+    build: ./answer-service
+    ports:
+      - 8002:8000
+  interaction-service:
+    build: ./interaction-service
+    ports:
+      - 8003:8000

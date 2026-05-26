@@ -1,0 +1,41 @@
+services:
+  question-service:
+    build: ./question-service
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./question-service:/app
+    env_file:
+      - ./question-service/.env.dev
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+  user-service:
+    build: ./user-service
+    ports:
+      - "8001:8000"
+    volumes:
+      - ./user-service:/app
+    env_file:
+      - ./user-service/.env.dev
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+  answer-service:
+    build: ./answer-service
+    ports:
+      - "8002:8000"
+    volumes:
+      - ./answer-service:/app
+    env_file:
+      - ./answer-service/.env.dev
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
+  interaction-service:
+    build: ./interaction-service
+    ports:
+      - "8003:8000"
+    volumes:
+      - ./interaction-service:/app
+    env_file:
+      - ./interaction-service/.env.dev
+    command: uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    restart: unless-stopped
