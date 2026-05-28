@@ -1,0 +1,66 @@
+name: CI Pipeline for Q&A Platform
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  validate-user-service:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build User Service
+        run: |
+          docker build -t user-service ./user-service
+
+  validate-question-service:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Question Service
+        run: |
+          docker build -t question-service ./question-service
+
+  validate-answer-service:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Answer Service
+        run: |
+          docker build -t answer-service ./answer-service
+
+  validate-interaction-service:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Interaction Service
+        run: |
+          docker build -t interaction-service ./interaction-service
+
+  validate-frontend:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Build Frontend
+        run: |
+          docker build -t frontend ./frontend
