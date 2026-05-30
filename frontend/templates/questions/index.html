@@ -80,7 +80,7 @@
         </table>
         <div class="d-flex justify-content-end">
           <div class="text-muted small">
-            <p class="mb-1">asked {{ question.created_at }}</p>
+            <p class="mb-1">asked {{ format_date(question.created_at) }}</p>
             <a href="/users/view/{{ question.author.id }}" class="text-decoration-none">
              <img src="{{ url_for('static', path='images/' + question.author.image if question.author.image else 'images/default.jpg') }}" width="35" height="35">
              <span class="ms-2">{{ question.author.name }}</span>

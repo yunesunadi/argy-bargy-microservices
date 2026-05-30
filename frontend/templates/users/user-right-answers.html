@@ -29,7 +29,7 @@
       {{ right_answer.question.title }}
     </a>
     <br>
-    <small class="text-muted">accepted {{ right_answer.created_at }}</small>
+    <small class="text-muted">accepted {{ format_date(right_answer.created_at) }}</small>
   </div>
 </div>
 {% endfor %}

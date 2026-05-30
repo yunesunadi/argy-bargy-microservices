@@ -32,7 +32,7 @@
       {{ answer.question_title }}
     </a>
     <br>
-    <p class="text-muted small mt-1 mb-0">answered {{ answer.created_at }}</p>
+    <p class="text-muted small mt-1 mb-0">answered {{ format_date(answer.created_at) }}</p>
   </div>
   {% if is_own_profile %}
   <div class="ms-3">

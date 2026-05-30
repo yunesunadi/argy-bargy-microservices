@@ -32,7 +32,7 @@
       {{ downvote.answer.question.title }}
     </a>
     <br>
-    <small class="text-muted">downvoted {{ downvote.created_at }}</small>
+    <small class="text-muted">downvoted {{ format_date(downvote.created_at) }}</small>
   </div>
 </div>
 {% endfor %}

@@ -38,7 +38,7 @@
       </a>
       {% endfor %}
     </div>
-    <p class="text-muted small mt-2 mb-0">asked {{ question.created_at }}</p>
+    <p class="text-muted small mt-2 mb-0">asked {{ format_date(question.created_at) }}</p>
   </div>
   {% if is_own_profile %}
   <div class="ms-3">

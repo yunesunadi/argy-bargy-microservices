@@ -69,7 +69,7 @@
       </a>
       {% endfor %}
     </div>
-    <p class="text-muted small mt-2 mb-0">bookmarked {{ bookmark.created_at }}</p>
+    <p class="text-muted small mt-2 mb-0">bookmarked {{ format_date(bookmark.created_at) }}</p>
   </div>
 </div>
 {% endfor %}

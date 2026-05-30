@@ -19,7 +19,7 @@
 
 <h3 class="mb-3">{{ question.title }}</h3>
 
-<p class="text-muted small">Asked <span class="text-dark">{{ question.created_at }}</span></p>
+<p class="text-muted small">Asked <span class="text-dark">{{ format_date(question.created_at) }}</span></p>
 <hr class="mb-4">
 
 <div class="row">
@@ -108,7 +108,7 @@
       <div class="d-flex justify-content-end mb-3">
         <div class="bg-light p-2 rounded" style="min-width: 180px;">
           <p class="text-muted small mb-2">
-            asked {{ question.created_at }}
+            asked {{ format_date(question.created_at) }}
           </p>
           <a href="/users/view/{{ question.author.id }}" class="text-decoration-none">
             <img src="{{ url_for('static', path='images/' + question.author.image if question.author.image else 'images/default.jpg') }}" width="35" height="35">
@@ -163,7 +163,7 @@
       <span>{{ comment.body | safe }}</span>
       &dash;
       <a href="/users/view/{{ comment.author.id }}" class="text-decoration-none">{{ comment.author.name }}</a>
-      <span class="text-muted">{{ comment.created_at }}</span>
+      <span class="text-muted">{{ format_date(comment.created_at) }}</span>
       {% if current_user(request).id == comment.author.id %}
       <form method="post" action="/questions/detail/{{ question.id }}/comments/delete/{{ comment.id }}" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this comment?');">
         <button type="submit" class="btn btn-link p-0 text-danger small ms-2">delete</button>
@@ -277,7 +277,7 @@
     <div class="d-flex justify-content-end mb-3">
       <div class="bg-light p-2 rounded" style="min-width: 210px;">
         <p class="text-muted small mb-2">
-          answered {{ answer.created_at }}
+          answered {{ format_date(answer.created_at) }}
         </p>
         <a href="/users/view/{{ answer.author.id }}" class="text-decoration-none">
           <img src="{{ url_for('static', path='images/' + answer.author.image if answer.author.image else 'images/default.jpg') }}" width="35" height="35">
@@ -316,7 +316,7 @@
       <span>{{ comment.body | safe }}</span>
       &dash;
       <a href="/users/view/{{ comment.author.id }}" class="text-decoration-none">{{ comment.author.name }}</a>
-      <span class="text-muted">{{ comment.created_at }}</span>
+      <span class="text-muted">{{ format_date(comment.created_at) }}</span>
       {% if current_user(request).id == comment.author.id %}
       <form method="post" action="/answers/detail/{{ answer.id }}/comments/delete/{{ comment.id }}" class="d-inline" onsubmit="return confirm('Are you sure you want to delete this comment?');">
         <button type="submit" class="btn btn-link p-0 text-danger small ms-2">delete</button>

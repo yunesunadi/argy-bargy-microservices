@@ -67,7 +67,7 @@
       {% endif %}
       <tr>
         <td class="pe-2"><i class="fa-solid fa-clock-rotate-left"></i></td>
-        <td>Member since {{ user.created_at }}</td>
+        <td>Member since {{ format_date_short(user.created_at) }}</td>
       </tr>
     </table>
   </div>

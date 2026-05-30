@@ -34,7 +34,7 @@
     <div class="small text-muted mt-1">
       {{ comment_question.comment_body | truncate(100) | safe }}
     </div>
-    <small class="text-muted">commented {{ comment_question.created_at }}</small>
+    <small class="text-muted">commented {{ format_date(comment_question.created_at) }}</small>
   </div>
   {% if is_own_profile %}
   <div class="ms-3">
