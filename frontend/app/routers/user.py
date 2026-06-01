@@ -6,6 +6,7 @@ from ..clients.user_client import fetch_users, fetch_user, auth_service_register
 from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids, fetch_tags, update_question, fetch_question_detail
 from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids, update_answer, fetch_answer_by_id, fetch_right_answers_by_user_id
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id, delete_comment, fetch_votes_by_entity_and_user_id, fetch_bookmarks_by_user_id, fetch_bookmarks_stats_by_question_ids
+from ..utils import paginate_list
 import httpx
 import re
 import json
@@ -509,7 +510,11 @@ def get_user_questions_data(user: dict):
   return questions, errors
 
 @router.get("/users/profile/questions", response_class=HTMLResponse)
-def get_profile_questions(request: Request):
+def get_profile_questions(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -522,6 +527,7 @@ def get_profile_questions(request: Request):
   user = get_current_user(request)
 
   questions, errors = get_user_questions_data(user)
+  questions, total = paginate_list(questions, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -536,15 +542,20 @@ def get_profile_questions(request: Request):
       "is_own_profile": True,
       "questions": questions,
       "toast": toast,
-      "total": len(questions),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
     },
   )
 
 
 @router.get("/users/view/{user_id}/questions", response_class=HTMLResponse)
-def get_user_questions(request: Request, user_id: int):
+def get_user_questions(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-questions.html"
 
   try:
@@ -558,6 +569,7 @@ def get_user_questions(request: Request, user_id: int):
     })
 
   questions, errors = get_user_questions_data(user)
+  questions, total = paginate_list(questions, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -572,9 +584,9 @@ def get_user_questions(request: Request, user_id: int):
       "is_own_profile": False,
       "questions": questions,
       "toast": toast,
-      "total": len(questions),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
     },
   )
 
@@ -710,7 +722,11 @@ def get_user_answers_data(user: dict):
   return answers, errors
 
 @router.get("/users/profile/answers", response_class=HTMLResponse)
-def get_profile_answers(request: Request):
+def get_profile_answers(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -723,6 +739,7 @@ def get_profile_answers(request: Request):
   user = get_current_user(request)
 
   answers, errors = get_user_answers_data(user)
+  answers, total = paginate_list(answers, page, per_page)
   
   toast = {
     "type": "success" if not errors else "warning",
@@ -736,15 +753,20 @@ def get_profile_answers(request: Request):
       "user": user,
       "is_own_profile": True,
       "answers": answers,
-      "total": len(answers),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/answers", response_class=HTMLResponse)
-def get_user_answers(request: Request, user_id: int):
+def get_user_answers(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-answers.html"
 
   try:
@@ -758,6 +780,7 @@ def get_user_answers(request: Request, user_id: int):
     })
 
   answers, errors = get_user_answers_data(user)
+  answers, total = paginate_list(answers, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -771,9 +794,9 @@ def get_user_answers(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "answers": answers,
-      "total": len(answers),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
@@ -899,7 +922,11 @@ def get_user_question_comments_data(user: dict):
   return comment_questions, errors
 
 @router.get("/users/profile/question-comments", response_class=HTMLResponse)
-def get_profile_question_comments(request: Request):
+def get_profile_question_comments(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -912,6 +939,7 @@ def get_profile_question_comments(request: Request):
   user = get_current_user(request)
 
   comment_questions, errors = get_user_question_comments_data(user)
+  comment_questions, total = paginate_list(comment_questions, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -925,15 +953,20 @@ def get_profile_question_comments(request: Request):
       "user": user,
       "is_own_profile": True,
       "comment_questions": comment_questions,
-      "total": len(comment_questions),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/question-comments", response_class=HTMLResponse)
-def get_user_question_comments(request: Request, user_id: int):
+def get_user_question_comments(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-question-comments.html"
 
   try:
@@ -947,6 +980,7 @@ def get_user_question_comments(request: Request, user_id: int):
     })
 
   comment_questions, errors = get_user_question_comments_data(user)
+  comment_questions, total = paginate_list(comment_questions, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -960,9 +994,9 @@ def get_user_question_comments(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "comment_questions": comment_questions,
-      "total": len(comment_questions),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
@@ -1028,7 +1062,11 @@ def get_user_answer_comments_data(user: dict):
   return comment_answers, errors
 
 @router.get("/users/profile/answer-comments", response_class=HTMLResponse)
-def get_profile_answer_comments(request: Request):
+def get_profile_answer_comments(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -1041,6 +1079,7 @@ def get_profile_answer_comments(request: Request):
   user = get_current_user(request)
 
   comment_answers, errors = get_user_answer_comments_data(user)
+  comment_answers, total = paginate_list(comment_answers, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1054,15 +1093,20 @@ def get_profile_answer_comments(request: Request):
       "user": user,
       "is_own_profile": True,
       "comment_answers": comment_answers,
-      "total": len(comment_answers),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/answer-comments", response_class=HTMLResponse)
-def get_user_answer_comments(request: Request, user_id: int):
+def get_user_answer_comments(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-answer-comments.html"
 
   try:
@@ -1076,6 +1120,7 @@ def get_user_answer_comments(request: Request, user_id: int):
     })
 
   comment_answers, errors = get_user_answer_comments_data(user)
+  comment_answers, total = paginate_list(comment_answers, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1089,9 +1134,9 @@ def get_user_answer_comments(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "comment_answers": comment_answers,
-      "total": len(comment_answers),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
@@ -1162,7 +1207,11 @@ def get_user_question_votes_data(user: dict, vote_type: str):
 
 
 @router.get("/users/profile/question-upvotes", response_class=HTMLResponse)
-def get_profile_question_upvotes(request: Request):
+def get_profile_question_upvotes(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -1175,6 +1224,7 @@ def get_profile_question_upvotes(request: Request):
   user = get_current_user(request)
 
   upvotes, errors = get_user_question_votes_data(user, vote_type="up")
+  upvotes, total = paginate_list(upvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1188,19 +1238,25 @@ def get_profile_question_upvotes(request: Request):
       "user": user,
       "is_own_profile": True,
       "upvotes": upvotes,
-      "total": len(upvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/question-upvotes", response_class=HTMLResponse)
-def get_user_question_upvotes(request: Request, user_id: int):
+def get_user_question_upvotes(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-question-upvotes.html"
   user = fetch_user(user_id)
 
   upvotes, errors = get_user_question_votes_data(user, vote_type="up")
+  upvotes, total = paginate_list(upvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1214,15 +1270,19 @@ def get_user_question_upvotes(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "upvotes": upvotes,
-      "total": len(upvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/profile/question-downvotes", response_class=HTMLResponse)
-def get_profile_question_downvotes(request: Request):
+def get_profile_question_downvotes(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -1235,6 +1295,7 @@ def get_profile_question_downvotes(request: Request):
   user = get_current_user(request)
 
   downvotes, errors = get_user_question_votes_data(user, vote_type="down")
+  downvotes, total = paginate_list(downvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1248,19 +1309,25 @@ def get_profile_question_downvotes(request: Request):
       "user": user,
       "is_own_profile": True,
       "downvotes": downvotes,
-      "total": len(downvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/question-downvotes", response_class=HTMLResponse)
-def get_user_question_downvotes(request: Request, user_id: int):
+def get_user_question_downvotes(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-question-downvotes.html"
   user = fetch_user(user_id)
 
   downvotes, errors = get_user_question_votes_data(user, vote_type="down")
+  downvotes, total = paginate_list(downvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1274,9 +1341,9 @@ def get_user_question_downvotes(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "downvotes": downvotes,
-      "total": len(downvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
@@ -1334,7 +1401,11 @@ def get_user_answer_votes_data(user: dict, vote_type: str):
   return votes, errors
 
 @router.get("/users/profile/answer-upvotes", response_class=HTMLResponse)
-def get_profile_answer_upvotes(request: Request):
+def get_profile_answer_upvotes(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -1347,6 +1418,7 @@ def get_profile_answer_upvotes(request: Request):
   user = get_current_user(request)
 
   upvotes, errors = get_user_answer_votes_data(user, vote_type="up")
+  upvotes, total = paginate_list(upvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1360,19 +1432,25 @@ def get_profile_answer_upvotes(request: Request):
       "user": user,
       "is_own_profile": True,
       "upvotes": upvotes,
-      "total": len(upvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/answer-upvotes", response_class=HTMLResponse)
-def get_user_answer_upvotes(request: Request, user_id: int):
+def get_user_answer_upvotes(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-answer-upvotes.html"
   user = fetch_user(user_id)
 
   upvotes, errors = get_user_answer_votes_data(user, vote_type="up")
+  upvotes, total = paginate_list(upvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1386,15 +1464,19 @@ def get_user_answer_upvotes(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "upvotes": upvotes,
-      "total": len(upvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/profile/answer-downvotes", response_class=HTMLResponse)
-def get_profile_answer_downvotes(request: Request):
+def get_profile_answer_downvotes(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -1407,6 +1489,7 @@ def get_profile_answer_downvotes(request: Request):
   user = get_current_user(request)
 
   downvotes, errors = get_user_answer_votes_data(user, vote_type="down")
+  downvotes, total = paginate_list(downvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1420,19 +1503,25 @@ def get_profile_answer_downvotes(request: Request):
       "user": user,
       "is_own_profile": True,
       "downvotes": downvotes,
-      "total": len(downvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/answer-downvotes", response_class=HTMLResponse)
-def get_user_answer_downvotes(request: Request, user_id: int):
+def get_user_answer_downvotes(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-answer-downvotes.html"
   user = fetch_user(user_id)
 
   downvotes, errors = get_user_answer_votes_data(user, vote_type="down")
+  downvotes, total = paginate_list(downvotes, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1446,9 +1535,9 @@ def get_user_answer_downvotes(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "downvotes": downvotes,
-      "total": len(downvotes),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
@@ -1502,7 +1591,11 @@ def get_user_bookmarks_data(user: dict):
   return bookmarks, errors
 
 @router.get("/users/profile/bookmarks", response_class=HTMLResponse)
-def get_profile_bookmarks(request: Request):
+def get_profile_bookmarks(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -1515,6 +1608,7 @@ def get_profile_bookmarks(request: Request):
   user = get_current_user(request)
 
   bookmarks, errors = get_user_bookmarks_data(user)
+  bookmarks, total = paginate_list(bookmarks, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1528,19 +1622,25 @@ def get_profile_bookmarks(request: Request):
       "user": user,
       "is_own_profile": True,
       "bookmarks": bookmarks,
-      "total": len(bookmarks),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/bookmarks", response_class=HTMLResponse)
-def get_user_bookmarks(request: Request, user_id: int):
+def get_user_bookmarks(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-bookmarks.html"
   user = fetch_user(user_id)
 
   bookmarks, errors = get_user_bookmarks_data(user)
+  bookmarks, total = paginate_list(bookmarks, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1554,9 +1654,9 @@ def get_user_bookmarks(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "bookmarks": bookmarks,
-      "total": len(bookmarks),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
@@ -1600,7 +1700,11 @@ def get_user_right_answers_data(user: dict):
   return right_answers_result, errors
 
 @router.get("/users/profile/right-answers", response_class=HTMLResponse)
-def get_profile_right_answers(request: Request):
+def get_profile_right_answers(
+  request: Request,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -1613,6 +1717,7 @@ def get_profile_right_answers(request: Request):
   user = get_current_user(request)
 
   right_answers, errors = get_user_right_answers_data(user)
+  right_answers, total = paginate_list(right_answers, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1626,19 +1731,25 @@ def get_profile_right_answers(request: Request):
       "user": user,
       "is_own_profile": True,
       "right_answers": right_answers,
-      "total": len(right_answers),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )
 
 @router.get("/users/view/{user_id}/right-answers", response_class=HTMLResponse)
-def get_user_right_answers(request: Request, user_id: int):
+def get_user_right_answers(
+  request: Request,
+  user_id: int,
+  page: int = Query(1, ge=1),
+  per_page: int = Query(5, ge=1, le=50),
+):
   page_path = "users/user-right-answers.html"
   user = fetch_user(user_id)
 
   right_answers, errors = get_user_right_answers_data(user)
+  right_answers, total = paginate_list(right_answers, page, per_page)
 
   toast = {
     "type": "success" if not errors else "warning",
@@ -1652,9 +1763,9 @@ def get_user_right_answers(request: Request, user_id: int):
       "user": user,
       "is_own_profile": False,
       "right_answers": right_answers,
-      "total": len(right_answers),
-      "per_page": 5,
-      "page": 1,
+      "total": total,
+      "per_page": per_page,
+      "page": page,
       "toast": toast,
     },
   )

@@ -30,6 +30,17 @@ def get_questions(
 
   return questions
 
+@router.get("/count")
+def get_questions_count(
+  db: Session = Depends(get_db),
+  search: Optional[str] = "",
+):
+  return (
+    db.query(models.Question)
+      .filter(models.Question.title.ilike(f"%{search}%"))
+      .count()
+  )
+
 @router.get("/by_ids", response_model=List[schemas.Question])
 def get_questions_by_ids(
   ids: List[int] = Query(default=[]),
@@ -70,6 +81,22 @@ def get_unanswered_questions(
     question.tags = get_tags_for_question(question, db)
 
   return questions
+
+@router.get("/unanswered/count")
+def get_unanswered_questions_count(
+  db: Session = Depends(get_db),
+  search: Optional[str] = "",
+  ids: List[int] = Query(default=[]),
+):
+  if len(ids) == 0:
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="ids are required")
+
+  return (
+    db.query(models.Question)
+      .filter(models.Question.title.ilike(f"%{search}%"))
+      .filter(models.Question.id.in_(ids))
+      .count()
+  )
 
 @router.get("/tagged/{tag_id}", response_model=List[schemas.Question])
 def get_questions_tagged(tag_id: int, db: Session = Depends(get_db)):

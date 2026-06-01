@@ -23,6 +23,17 @@ def fetch_questions(
   response.raise_for_status()
   return response.json()
 
+def fetch_questions_count(*, search: str = "") -> int:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/count"
+  params: dict[str, Any] = {}
+  if search != "":
+    params["search"] = search
+
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
 def fetch_questions_by_ids(ids: list[int]) -> list[dict[str, Any]]:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/by_ids"
   params: dict[str, Any] = {"ids": ids}
@@ -49,6 +60,21 @@ def fetch_unanswered_questions(
     params["search"] = search
   
   params["ids"] = ids
+
+  with httpx.Client(timeout=5.0) as client:
+    response = client.get(url, params=params)
+  response.raise_for_status()
+  return response.json()
+
+def fetch_unanswered_questions_count(
+  *,
+  search: str = "",
+  ids: list[int] = [],
+) -> int:
+  url = f"{settings.question_service_base_url.rstrip('/')}/questions/unanswered/count"
+  params: dict[str, Any] = {"ids": ids}
+  if search != "":
+    params["search"] = search
 
   with httpx.Client(timeout=5.0) as client:
     response = client.get(url, params=params)

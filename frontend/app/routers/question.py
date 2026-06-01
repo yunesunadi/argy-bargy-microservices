@@ -3,7 +3,7 @@ from fastapi import APIRouter, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 from ..core.templates import templates
-from ..clients.question_client import fetch_questions, fetch_unanswered_questions, fetch_question_detail, fetch_tags, create_question, delete_question, update_question
+from ..clients.question_client import fetch_questions, fetch_questions_count, fetch_unanswered_questions, fetch_unanswered_questions_count, fetch_question_detail, fetch_tags, create_question, delete_question, update_question
 from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id, fetch_answer_by_id, create_answer, update_answer, delete_answer, fetch_right_answers_by_answer_ids, create_right_answer, delete_right_answer
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id, create_vote, delete_vote, create_bookmark, delete_bookmark, create_comment, delete_comment
 from ..clients.user_client import fetch_users_info_by_user_ids
@@ -86,6 +86,7 @@ def questions_list(
 
   try:
     questions = fetch_questions(limit=per_page, skip=skip, search=search)
+    total = fetch_questions_count(search=search)
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     return templates.TemplateResponse(
       request=request,
@@ -105,6 +106,7 @@ def questions_list(
       name=page_path,
       context={
         **list_context_base,
+        "total": total,
         "toast": {
           "type": "info",
           "message": "Questions fetched successfully.",
@@ -151,11 +153,9 @@ def questions_list(
     request=request,
     name=page_path,
     context={
+      **list_context_base,
       "questions": questions,
-      "page": page,
-      "per_page": per_page,
-      "total": len(questions),
-      "search": search,
+      "total": total,
       "toast": toast,
     },
   )
@@ -182,11 +182,28 @@ def unanswered_questions_list(
 
   try:
     all_question_ids_from_answers = fetch_question_ids_list()
+    all_question_ids = [q["id"] for q in fetch_questions()]
 
     if len(all_question_ids_from_answers) > 0:
-      all_question_ids = [q["id"] for q in fetch_questions()]
       question_ids_without_answers = [id for id in all_question_ids if id not in all_question_ids_from_answers]
-      questions = fetch_unanswered_questions(ids=question_ids_without_answers, limit=per_page, skip=skip, search=search)
+    else:
+      question_ids_without_answers = all_question_ids
+
+    if len(question_ids_without_answers) == 0:
+      return templates.TemplateResponse(
+        request=request,
+        name=page_path,
+        context={
+          **list_context_base,
+          "toast": {
+            "type": "info",
+            "message": "Unanswered questions fetched successfully.",
+          },
+        },
+      )
+
+    questions = fetch_unanswered_questions(ids=question_ids_without_answers, limit=per_page, skip=skip, search=search)
+    total = fetch_unanswered_questions_count(ids=question_ids_without_answers, search=search)
 
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     return templates.TemplateResponse(
@@ -201,12 +218,13 @@ def unanswered_questions_list(
       },
     )
   
-  if len(all_question_ids_from_answers) == 0:
+  if len(questions) == 0:
     return templates.TemplateResponse(
       request=request,
       name=page_path,
       context={
         **list_context_base,
+        "total": total,
         "toast": {
           "type": "info",
           "message": "Unanswered questions fetched successfully.",
@@ -253,11 +271,9 @@ def unanswered_questions_list(
     request=request,
     name=page_path,
     context={
+      **list_context_base,
       "questions": questions,
-      "page": page,
-      "per_page": per_page,
-      "total": len(questions),
-      "search": search,
+      "total": total,
       "toast": toast,
     },
   )
