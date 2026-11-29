@@ -4,7 +4,7 @@ from ..core.templates import templates
 from ..oauth2 import is_authenticated_request, get_current_user, optional_access_token
 from ..clients.user_client import fetch_users, fetch_user, auth_service_register, auth_service_login, update_user, update_user_email, update_user_password
 from ..clients.question_client import fetch_questions_by_author, fetch_questions, fetch_questions_by_ids, fetch_tags, update_question, fetch_question_detail
-from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids, update_answer, fetch_answer_by_id, fetch_right_answers_by_user_id
+from ..clients.answer_client import fetch_answers_by_author, fetch_answer_stats_by_question_ids, fetch_answers_by_ids, update_answer, fetch_answer_by_id, fetch_right_answers_by_user_id, fetch_right_answers_by_answer_ids
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_and_user_id, delete_comment, fetch_votes_by_entity_and_user_id, fetch_bookmarks_by_user_id, fetch_bookmarks_stats_by_question_ids
 from ..utils import paginate_list
 import httpx
@@ -12,6 +12,28 @@ import re
 import json
 
 router = APIRouter(tags=["pages"])
+
+def render_user_lookup_error(request: Request, exc: Exception):
+  if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 404:
+    message = "User not found."
+  else:
+    message = f"user-service failed: {exc}"
+  return templates.TemplateResponse(request=request, name="users/index.html", context={
+    "users": [],
+    "page": 1,
+    "per_page": 5,
+    "total": 0,
+    "search": "",
+    "toast": {"type": "error", "message": message},
+  })
+
+def render_user_unavailable(request: Request):
+  return templates.TemplateResponse(request=request, name="auth/login.html", context={
+    "toast": {
+      "type": "error",
+      "message": "Could not load your account from user-service. Please try again or log in again.",
+    },
+  })
 
 @router.get("/users", response_class=HTMLResponse)
 def users_list(
@@ -121,7 +143,9 @@ async def register_user(request: Request):
     return templates.TemplateResponse(request=request, name="auth/register.html", context={
       "toast": {
         "type": "error",
-        "message": f"Failed to register user: {exc}",
+        "message": "Email is already registered"
+          if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code == 409
+          else f"Failed to register user: {exc}",
       },
     })
 
@@ -170,7 +194,9 @@ async def login_user(request: Request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
         "type": "error",
-        "message": exc.response.status_code == 401 and "Invalid credentials" or f"Failed to login: {exc}",
+        "message": "Invalid credentials"
+          if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (401, 404)
+          else f"Failed to login: {exc}",
       },
     })
 
@@ -190,36 +216,45 @@ def logout_user(request: Request):
   response.delete_cookie(key="access_token")
   return response
 
+def fetch_accepted_answer_ids(answer_ids: list[int]) -> set[int]:
+  if not answer_ids:
+    return set()
+  return {int(r["answer_id"]) for r in fetch_right_answers_by_answer_ids(answer_ids=answer_ids)}
+
 def get_profile_data(user: dict):
   errors = []
+  questions: list = []
+  answers: list = []
+  all_question_titles: dict = {}
+  answer_stats_for_questions: dict = {}
+  accepted_answer_ids: set = set()
+  question_votes_stats: dict = {}
+  answer_votes_stats: dict = {}
 
   try:
     questions = fetch_questions_by_author(author_id=user["id"])
     all_question_titles = {q["id"]: q["title"] for q in fetch_questions()}
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"question-service failed: {exc}")
-  
-  if len(questions) == 0:
-    return [], [], errors
+
+  question_ids = [q["id"] for q in questions]
 
   try:
     answers = fetch_answers_by_author(author_id=user["id"])
-    answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=[q["id"] for q in questions])
-    answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
-
-    if len(answers) > 0:
-      answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
-      answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+    if len(questions) > 0:
+      answer_stats_raw_for_questions = fetch_answer_stats_by_question_ids(question_ids=question_ids)
+      answer_stats_for_questions = {int(k): v for k, v in answer_stats_raw_for_questions.items()}
+    accepted_answer_ids = fetch_accepted_answer_ids([a["id"] for a in answers])
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"answer-service failed: {exc}")
 
-  question_ids = [q["id"] for q in questions]
   answer_ids = [a["id"] for a in answers]
   default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
-    
+
   try:
-    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
-    question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
+    if len(questions) > 0:
+      question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=question_ids)
+      question_votes_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
 
     if len(answers) > 0:
       answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids)
@@ -231,11 +266,10 @@ def get_profile_data(user: dict):
     question["vote_stats"] = question_votes_stats.get(question["id"], default_vote_stats)
     question["has_right_answer"] = answer_stats_for_questions.get(question["id"], {}).get("has_right_answer", False)
 
-  if len(answers) > 0:
-    for answer in answers:
-      answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
-      answer["question_title"] = all_question_titles.get(answer["question_id"], "")
-      answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
+  for answer in answers:
+    answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
+    answer["question_title"] = all_question_titles.get(answer["question_id"], "")
+    answer["is_accepted"] = answer["id"] in accepted_answer_ids
 
   return questions, answers, errors
 
@@ -252,6 +286,8 @@ def get_profile_page(request: Request):
 
   page_path = "users/profile.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   questions, answers, errors = get_profile_data(user)
 
@@ -280,13 +316,8 @@ def get_user_profile(request: Request, user_id: int):
 
   try:
     user = fetch_user(user_id=user_id)
-  except Exception as exc:
-    return templates.TemplateResponse(request=request, name="users/profile.html", context={
-      "toast": {
-        "type": "error",
-        "message": f"user-service failed: {exc}",
-      },
-    })
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   questions, answers, errors = get_profile_data(user)
 
@@ -324,6 +355,8 @@ def get_profile_edit_page(request: Request):
     )
 
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   return templates.TemplateResponse(
     request=request,
@@ -357,7 +390,20 @@ async def edit_profile(request: Request):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
+    )
+
+  if not user["name"].strip():
+    return templates.TemplateResponse(
+      request=request,
+      name="users/edit.html",
+      context={
+        "user": get_current_user(request),
+        "toast": {
+          "type": "error",
+          "message": "Name is required",
+        },
+      },
     )
 
   try:
@@ -386,7 +432,7 @@ async def edit_profile_email(request: Request):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
   
   if not form["email"]:
@@ -431,7 +477,7 @@ async def edit_profile_password(request: Request):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
   
   errors = []
@@ -479,6 +525,9 @@ async def edit_profile_password(request: Request):
 
 def get_user_questions_data(user: dict):
   errors = []
+  questions: list = []
+  answer_stats_for_questions: dict = {}
+  question_votes_stats: dict = {}
 
   try:
     questions = fetch_questions_by_author(author_id=user["id"])
@@ -525,6 +574,8 @@ def get_profile_questions(
 
   page_path = "users/user-questions.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   questions, errors = get_user_questions_data(user)
   questions, total = paginate_list(questions, page, per_page)
@@ -560,13 +611,8 @@ def get_user_questions(
 
   try:
     user = fetch_user(user_id=user_id)
-  except Exception as exc:
-    return templates.TemplateResponse(request=request, name="users/user-questions.html", context={
-      "toast": {
-        "type": "error",
-        "message": f"user-service failed: {exc}",
-      },
-    })
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   questions, errors = get_user_questions_data(user)
   questions, total = paginate_list(questions, page, per_page)
@@ -592,6 +638,9 @@ def get_user_questions(
 
 @router.get("/users/profile/questions/detail/{id}", response_class=HTMLResponse)
 def get_question_detail(request: Request, id: int):
+  return render_profile_question_detail(request, id)
+
+def render_profile_question_detail(request: Request, id: int, toast: dict | None = None):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -602,6 +651,8 @@ def get_question_detail(request: Request, id: int):
 
   page_path = "users/question-detail.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   try:
     question = fetch_question_detail(id=id)
@@ -628,6 +679,7 @@ def get_question_detail(request: Request, id: int):
     "question": question,
     "tags_json": json.dumps(tags),
     "selected_tag_ids": selected_tag_ids,
+    "toast": toast,
   })
 
 @router.post("/users/profile/questions/detail/{id}", response_class=HTMLResponse)
@@ -644,7 +696,7 @@ async def edit_question(request: Request, id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -662,29 +714,21 @@ async def edit_question(request: Request, id: int):
     input_errors.append("You can only add up to 4 tags")
 
   if input_errors:
-    return templates.TemplateResponse(request=request, name="users/question-detail.html", context={
-      "tags_json": json.dumps(fetch_tags()),
-      "toast": {
-        "type": "error",
-        "message": " | ".join(input_errors),
-      },
-    })
+    return render_profile_question_detail(request, id, toast={"type": "error", "message": " | ".join(input_errors)})
 
   try:
     update_question(id=id, title=title, body=body, tags=tag_ids, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(request=request, name="users/question-detail.html", context={
-      "tags_json": json.dumps(fetch_tags()),
-      "toast": {
-        "type": "error",
-        "message": f"Failed to update question: {exc}",
-      },
-    })
+    return render_profile_question_detail(request, id, toast={"type": "error", "message": f"Failed to update question: {exc}"})
 
   return RedirectResponse(url=f"/users/profile/questions", status_code=303)
 
 def get_user_answers_data(user: dict):
   errors = []
+  answers: list = []
+  accepted_answer_ids: set = set()
+  answer_votes_stats: dict = {}
+  all_question_titles: dict = {}
 
   try:
     answers = fetch_answers_by_author(author_id=user["id"])
@@ -694,13 +738,13 @@ def get_user_answers_data(user: dict):
   if len(answers) == 0:
     return [], errors
 
+  answer_ids = [a["id"] for a in answers]
+
   try:
-    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
-    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+    accepted_answer_ids = fetch_accepted_answer_ids(answer_ids)
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"answer-service failed: {exc}")
 
-  answer_ids = [a["id"] for a in answers]
   default_vote_stats = {"upvotes_count": 0, "downvotes_count": 0}
 
   try:
@@ -717,7 +761,7 @@ def get_user_answers_data(user: dict):
   for answer in answers:
     answer["vote_stats"] = answer_votes_stats.get(answer["id"], default_vote_stats)
     answer["question_title"] = all_question_titles.get(answer["question_id"], "")
-    answer["is_accepted"] = answer_stats_for_answers.get(answer["question_id"], {}).get("has_right_answer", False)
+    answer["is_accepted"] = answer["id"] in accepted_answer_ids
 
   return answers, errors
 
@@ -737,6 +781,8 @@ def get_profile_answers(
 
   page_path = "users/user-answers.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   answers, errors = get_user_answers_data(user)
   answers, total = paginate_list(answers, page, per_page)
@@ -771,13 +817,8 @@ def get_user_answers(
 
   try:
     user = fetch_user(user_id=user_id)
-  except Exception as exc:
-    return templates.TemplateResponse(request=request, name="users/user-answers.html", context={
-      "toast": {
-        "type": "error",
-        "message": f"user-service failed: {exc}",
-      },
-    })
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   answers, errors = get_user_answers_data(user)
   answers, total = paginate_list(answers, page, per_page)
@@ -803,6 +844,9 @@ def get_user_answers(
 
 @router.get("/users/profile/answers/detail/{answer_id}", response_class=HTMLResponse)
 def get_answer_detail(request: Request, answer_id: int):
+  return render_profile_answer_detail(request, answer_id)
+
+def render_profile_answer_detail(request: Request, answer_id: int, toast: dict | None = None):
   if not is_authenticated_request(request):
     return templates.TemplateResponse(request=request, name="auth/login.html", context={
       "toast": {
@@ -813,6 +857,8 @@ def get_answer_detail(request: Request, answer_id: int):
 
   page_path = "users/answer-detail.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   try:
     answer = fetch_answer_by_id(id=answer_id)
@@ -837,6 +883,7 @@ def get_answer_detail(request: Request, answer_id: int):
      "user": user,
      "answer": answer,
      "question_title": question["title"],
+     "toast": toast,
   })
 
 @router.post("/users/profile/answers/detail/{answer_id}", response_class=HTMLResponse)
@@ -849,7 +896,7 @@ async def update_question_answer(request: Request, answer_id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -858,26 +905,12 @@ async def update_question_answer(request: Request, answer_id: int):
     input_errors.append("Body is required")
 
   if input_errors:
-    return templates.TemplateResponse(request=request, name="users/answer-detail.html", context={
-      "toast": {
-        "type": "error",
-        "message": " | ".join(input_errors),
-      },
-    })
+    return render_profile_answer_detail(request, answer_id, toast={"type": "error", "message": " | ".join(input_errors)})
 
   try:
     update_answer(id=answer_id, body=body, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(
-      request=request,
-      name="users/answer-detail.html",
-      context={
-        "toast": {
-          "type": "error",
-          "message": f"Failed to update question answer: {exc}",
-        },
-      },
-    )
+    return render_profile_answer_detail(request, answer_id, toast={"type": "error", "message": f"Failed to update question answer: {exc}"})
 
   return RedirectResponse(url=f"/users/profile/answers", status_code=303)
 
@@ -885,6 +918,8 @@ def get_user_question_comments_data(user: dict):
   errors = []
   comments = []
   comment_questions = []
+  question_votes_stats: dict = {}
+  answer_stats_for_questions: dict = {}
 
   try:
     comments = fetch_comments_by_entity_and_user_id(entity="question", user_id=user["id"])
@@ -937,6 +972,8 @@ def get_profile_question_comments(
 
   page_path = "users/user-question-comments.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   comment_questions, errors = get_user_question_comments_data(user)
   comment_questions, total = paginate_list(comment_questions, page, per_page)
@@ -971,13 +1008,8 @@ def get_user_question_comments(
 
   try:
     user = fetch_user(user_id=user_id)
-  except Exception as exc:
-    return templates.TemplateResponse(request=request, name="users/user-question-comments.html", context={
-      "toast": {
-        "type": "error",
-        "message": f"user-service failed: {exc}",
-      },
-    })
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   comment_questions, errors = get_user_question_comments_data(user)
   comment_questions, total = paginate_list(comment_questions, page, per_page)
@@ -1019,6 +1051,9 @@ def get_user_answer_comments_data(user: dict):
   errors = []
   comments = []
   comment_answers = []
+  answer_votes_stats: dict = {}
+  accepted_answer_ids: set = set()
+  all_question_titles: dict = {}
 
   try:
     comments = fetch_comments_by_entity_and_user_id(entity="answer", user_id=user["id"])
@@ -1040,8 +1075,7 @@ def get_user_answer_comments_data(user: dict):
     errors.append(f"interaction-service failed: {exc}")
 
   try:
-    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in comment_answers])
-    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+    accepted_answer_ids = fetch_accepted_answer_ids([a["id"] for a in comment_answers])
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"answer-service failed: {exc}")
 
@@ -1057,7 +1091,7 @@ def get_user_answer_comments_data(user: dict):
     ca["comment_body"] = next((c["body"] for c in comments if c["entity_id"] == ca["id"]), "")
     ca["question_title"] = all_question_titles.get(ca["question_id"], "")
     ca["vote_stats"] = answer_votes_stats.get(ca["id"], default_vote_stats)
-    ca["is_accepted"] = answer_stats_for_answers.get(ca["id"], {}).get("has_right_answer", False)
+    ca["is_accepted"] = ca["id"] in accepted_answer_ids
 
   return comment_answers, errors
 
@@ -1077,6 +1111,8 @@ def get_profile_answer_comments(
 
   page_path = "users/user-answer-comments.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   comment_answers, errors = get_user_answer_comments_data(user)
   comment_answers, total = paginate_list(comment_answers, page, per_page)
@@ -1111,13 +1147,8 @@ def get_user_answer_comments(
 
   try:
     user = fetch_user(user_id=user_id)
-  except Exception as exc:
-    return templates.TemplateResponse(request=request, name="users/user-answer-comments.html", context={
-      "toast": {
-        "type": "error",
-        "message": f"user-service failed: {exc}",
-      },
-    })
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   comment_answers, errors = get_user_answer_comments_data(user)
   comment_answers, total = paginate_list(comment_answers, page, per_page)
@@ -1158,6 +1189,9 @@ def delete_answer_comment(request: Request, comment_id: int):
 def get_user_question_votes_data(user: dict, vote_type: str):
   errors = []
   question_votes = []
+  vote_stats: dict = {}
+  questions_data: dict = {}
+  answer_stats_for_questions: dict = {}
 
   try:
     question_votes_raw = fetch_votes_by_entity_and_user_id(entity="question", user_id=user["id"])
@@ -1190,7 +1224,7 @@ def get_user_question_votes_data(user: dict, vote_type: str):
   votes = []
 
   for vu in question_votes:
-    q = questions_data.get(vu["entity_id"], {})
+    q = questions_data.get(vu["entity_id"], {"id": vu["entity_id"]})
     q["has_right_answer"] = answer_stats_for_questions.get(vu["entity_id"], {}).get("has_right_answer", False)
     q["vote_stats"] = vote_stats.get(vu["entity_id"], {"upvotes_count": 0, "downvotes_count": 0})
     questions_result.append(q)
@@ -1222,6 +1256,8 @@ def get_profile_question_upvotes(
 
   page_path = "users/user-question-upvotes.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   upvotes, errors = get_user_question_votes_data(user, vote_type="up")
   upvotes, total = paginate_list(upvotes, page, per_page)
@@ -1253,7 +1289,10 @@ def get_user_question_upvotes(
   per_page: int = Query(5, ge=1, le=50),
 ):
   page_path = "users/user-question-upvotes.html"
-  user = fetch_user(user_id)
+  try:
+    user = fetch_user(user_id=user_id)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   upvotes, errors = get_user_question_votes_data(user, vote_type="up")
   upvotes, total = paginate_list(upvotes, page, per_page)
@@ -1293,6 +1332,8 @@ def get_profile_question_downvotes(
 
   page_path = "users/user-question-downvotes.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   downvotes, errors = get_user_question_votes_data(user, vote_type="down")
   downvotes, total = paginate_list(downvotes, page, per_page)
@@ -1324,7 +1365,10 @@ def get_user_question_downvotes(
   per_page: int = Query(5, ge=1, le=50),
 ):
   page_path = "users/user-question-downvotes.html"
-  user = fetch_user(user_id)
+  try:
+    user = fetch_user(user_id=user_id)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   downvotes, errors = get_user_question_votes_data(user, vote_type="down")
   downvotes, total = paginate_list(downvotes, page, per_page)
@@ -1351,6 +1395,10 @@ def get_user_question_downvotes(
 def get_user_answer_votes_data(user: dict, vote_type: str):
   errors = []
   answer_votes = []
+  vote_stats: dict = {}
+  answers: list = []
+  accepted_answer_ids: set = set()
+  questions_data: dict = {}
 
   try:
     answer_votes_raw = fetch_votes_by_entity_and_user_id(entity="answer", user_id=user["id"])
@@ -1369,8 +1417,7 @@ def get_user_answer_votes_data(user: dict, vote_type: str):
   
   try:
     answers = fetch_answers_by_ids([v["entity_id"] for v in answer_votes])
-    answer_stats_raw_for_answers = fetch_answer_stats_by_question_ids(question_ids=[a["question_id"] for a in answers])
-    answer_stats_for_answers = {int(k): v for k, v in answer_stats_raw_for_answers.items()}
+    accepted_answer_ids = fetch_accepted_answer_ids([a["id"] for a in answers])
   except (httpx.HTTPStatusError, httpx.RequestError) as exc:
     errors.append(f"answer-service failed: {exc}")
 
@@ -1384,9 +1431,9 @@ def get_user_answer_votes_data(user: dict, vote_type: str):
   votes = []
 
   for av in answer_votes:
-    a = next((answer for answer in answers if answer["id"] == av["entity_id"]), {})
+    a = next((answer for answer in answers if answer["id"] == av["entity_id"]), {"id": av["entity_id"]})
     a["question"] = questions_data.get(av["entity_id"], {})
-    a["is_accepted"] = answer_stats_for_answers.get(av["entity_id"], {}).get("has_right_answer", False)
+    a["is_accepted"] = av["entity_id"] in accepted_answer_ids
     a["vote_stats"] = vote_stats.get(av["entity_id"], {"upvotes_count": 0, "downvotes_count": 0})
     answers_result.append(a)
 
@@ -1416,6 +1463,8 @@ def get_profile_answer_upvotes(
 
   page_path = "users/user-answer-upvotes.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   upvotes, errors = get_user_answer_votes_data(user, vote_type="up")
   upvotes, total = paginate_list(upvotes, page, per_page)
@@ -1447,7 +1496,10 @@ def get_user_answer_upvotes(
   per_page: int = Query(5, ge=1, le=50),
 ):
   page_path = "users/user-answer-upvotes.html"
-  user = fetch_user(user_id)
+  try:
+    user = fetch_user(user_id=user_id)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   upvotes, errors = get_user_answer_votes_data(user, vote_type="up")
   upvotes, total = paginate_list(upvotes, page, per_page)
@@ -1487,6 +1539,8 @@ def get_profile_answer_downvotes(
 
   page_path = "users/user-answer-downvotes.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   downvotes, errors = get_user_answer_votes_data(user, vote_type="down")
   downvotes, total = paginate_list(downvotes, page, per_page)
@@ -1518,7 +1572,10 @@ def get_user_answer_downvotes(
   per_page: int = Query(5, ge=1, le=50),
 ):
   page_path = "users/user-answer-downvotes.html"
-  user = fetch_user(user_id)
+  try:
+    user = fetch_user(user_id=user_id)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   downvotes, errors = get_user_answer_votes_data(user, vote_type="down")
   downvotes, total = paginate_list(downvotes, page, per_page)
@@ -1545,6 +1602,9 @@ def get_user_answer_downvotes(
 def get_user_bookmarks_data(user: dict):
   errors = []
   bookmarks = []
+  questions: list = []
+  questions_data: dict = {}
+  answer_stats_for_questions: dict = {}
 
   try:
     bookmarks = fetch_bookmarks_by_user_id(user_id=user["id"])
@@ -1606,6 +1666,8 @@ def get_profile_bookmarks(
 
   page_path = "users/user-bookmarks.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   bookmarks, errors = get_user_bookmarks_data(user)
   bookmarks, total = paginate_list(bookmarks, page, per_page)
@@ -1637,7 +1699,10 @@ def get_user_bookmarks(
   per_page: int = Query(5, ge=1, le=50),
 ):
   page_path = "users/user-bookmarks.html"
-  user = fetch_user(user_id)
+  try:
+    user = fetch_user(user_id=user_id)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   bookmarks, errors = get_user_bookmarks_data(user)
   bookmarks, total = paginate_list(bookmarks, page, per_page)
@@ -1715,6 +1780,8 @@ def get_profile_right_answers(
 
   page_path = "users/user-right-answers.html"
   user = get_current_user(request)
+  if user is None:
+    return render_user_unavailable(request)
 
   right_answers, errors = get_user_right_answers_data(user)
   right_answers, total = paginate_list(right_answers, page, per_page)
@@ -1746,7 +1813,10 @@ def get_user_right_answers(
   per_page: int = Query(5, ge=1, le=50),
 ):
   page_path = "users/user-right-answers.html"
-  user = fetch_user(user_id)
+  try:
+    user = fetch_user(user_id=user_id)
+  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+    return render_user_lookup_error(request, exc)
 
   right_answers, errors = get_user_right_answers_data(user)
   right_answers, total = paginate_list(right_answers, page, per_page)

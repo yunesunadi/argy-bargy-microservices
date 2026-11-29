@@ -7,6 +7,7 @@ from ..clients.question_client import fetch_questions, fetch_questions_count, fe
 from ..clients.answer_client import fetch_answer_stats_by_question_ids, fetch_question_ids_list, fetch_answers_by_question_id, fetch_answer_by_id, create_answer, update_answer, delete_answer, fetch_right_answers_by_answer_ids, create_right_answer, delete_right_answer
 from ..clients.interaction_client import fetch_votes_stats_by_entity_ids, fetch_comments_by_entity_ids, fetch_bookmarks_stats_by_question_ids, fetch_bookmark_by_question_and_user_id, fetch_votes_by_entity_and_entity_ids_and_user_id, create_vote, delete_vote, create_bookmark, delete_bookmark, create_comment, delete_comment
 from ..clients.user_client import fetch_users_info_by_user_ids
+from ..clients.http import fetch_parallel
 from ..oauth2 import get_current_user, optional_access_token, verify_access_token, is_authenticated_request
 import json
 
@@ -116,6 +117,9 @@ def questions_list(
 
   question_ids = [q["id"] for q in questions]
   author_ids = list(set(q["author_id"] for q in questions))
+  answer_stats: dict = {}
+  vote_stats: dict = {}
+  users_info_dict: dict = {}
 
   try:
     raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
@@ -234,6 +238,9 @@ def unanswered_questions_list(
 
   question_ids = [q["id"] for q in questions]
   author_ids = list(set(q["author_id"] for q in questions))
+  answer_stats: dict = {}
+  vote_stats: dict = {}
+  users_info_dict: dict = {}
 
   try:
     raw = fetch_answer_stats_by_question_ids(question_ids=question_ids)
@@ -278,24 +285,39 @@ def unanswered_questions_list(
     },
   )
 
+def render_questions_index_error(request: Request, message: str):
+  return templates.TemplateResponse(request=request, name="questions/index.html", context={
+    "questions": [],
+    "page": 1,
+    "per_page": 5,
+    "total": 0,
+    "search": "",
+    "toast": {"type": "error", "message": message},
+  })
+
+def render_question_detail_error(request: Request, question_id: int | None, message: str):
+  if question_id is None:
+    return render_questions_index_error(request, message)
+  return render_question_detail(request, question_id, toast={"type": "error", "message": message})
+
+def question_id_for_answer(answer_id: int) -> int | None:
+  try:
+    return fetch_answer_by_id(answer_id)["question_id"]
+  except Exception:
+    return None
+
 @router.get("/questions/detail/{id}", response_class=HTMLResponse)
 def question_detail(
   request: Request,
   id: int,
 ):
+  return render_question_detail(request, id)
+
+def render_question_detail(request: Request, id: int, toast: dict | None = None):
   page_path = "questions/detail.html"
   current_user = get_current_user(request)
   token = optional_access_token(request)
-
-  try:
-    question = fetch_question_detail(id)
-  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-    return templates.TemplateResponse(request=request, name=page_path, context={
-      "toast": {
-        "type": "error",
-        "message": f"question-service failed: {exc}",
-      },
-    })
+  user_id = current_user["id"] if current_user else None
 
   errors = []
   default_answer_stats = {"has_right_answer": False, "answers_count": 0}
@@ -303,111 +325,96 @@ def question_detail(
   default_bookmark_stats = {"bookmarks_count": 0}
   default_author = {"id": 0, "name": "Unknown", "email": "", "created_at": ""}
 
-  answers: list = []
-  answer_stats: dict = {}
-  right_answers: dict = {}
+  stage1_calls = {
+    "question": ("question-service", lambda: fetch_question_detail(id)),
+    "tags": ("question-service", fetch_tags),
+    "answer_stats": ("answer-service", lambda: fetch_answer_stats_by_question_ids(question_ids=[id])),
+    "answers": ("answer-service", lambda: fetch_answers_by_question_id(question_id=id)),
+    "vote_stats": ("interaction-service", lambda: fetch_votes_stats_by_entity_ids(entity="question", entity_ids=[id])),
+    "bookmark_stats": ("interaction-service", lambda: fetch_bookmarks_stats_by_question_ids(question_ids=[id])),
+    "question_comments": ("interaction-service", lambda: fetch_comments_by_entity_ids(entity="question", entity_ids=[id])),
+  }
+  if user_id is not None:
+    stage1_calls["user_bookmark"] = ("interaction-service", lambda: fetch_bookmark_by_question_and_user_id(question_id=id, user_id=user_id))
+    stage1_calls["user_question_votes"] = ("interaction-service", lambda: fetch_votes_by_entity_and_entity_ids_and_user_id(entity="question", entity_ids=[id], user_id=user_id))
 
-  try:
-    raw = fetch_answer_stats_by_question_ids(question_ids=[id])
-    answer_stats = {int(k): v for k, v in raw.items()}
+  stage1 = fetch_parallel(stage1_calls, errors)
 
-    answers = fetch_answers_by_question_id(question_id=id)
-    
-    if len(answers) > 0:
-      right_answers_list = fetch_right_answers_by_answer_ids(answer_ids=[answer["id"] for answer in answers], access_token=token)
-      right_answers = {int(r["answer_id"]): r for r in right_answers_list}
-  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-    errors.append(f"answer-service failed: {exc}")
+  if "question" not in stage1:
+    return render_questions_index_error(request, errors[0])
 
-  question_comments: list = []
-  answer_comments: list = []
-  answer_vote_stats: dict = {}
-  user_bookmark = None
-  user_question_upvote = None
-  user_question_downvote = None
-  user_answer_upvotes = {a["id"]: None for a in answers}
-  user_answer_downvotes = {a["id"]: None for a in answers}
+  question = stage1["question"]
+  answers: list = stage1.get("answers", [])
+  answer_ids = [answer["id"] for answer in answers]
+  question_comments: list = stage1.get("question_comments", [])
 
-  vote_stats: dict = {}
-  bookmark_stats: dict = {}
-  question_users_info_dict: dict = {}
-  question_comment_users_info_dict: dict = {}
-  answer_users_info_dict: dict = {}
-  answer_comment_users_info_dict: dict = {}
+  answer_stats = {int(k): v for k, v in stage1.get("answer_stats", {}).items()}
+  vote_stats = {int(k): v for k, v in stage1.get("vote_stats", {}).get("question", {}).items()}
+  bookmark_stats = {int(k): v for k, v in stage1.get("bookmark_stats", {}).items()}
+  user_bookmark = stage1.get("user_bookmark")
 
-  try:
-    question_votes_raw = fetch_votes_stats_by_entity_ids(entity="question", entity_ids=[id])
-    vote_stats = {int(k): v for k, v in question_votes_raw.get("question", {}).items()}
+  user_question_votes = stage1.get("user_question_votes") or []
+  user_question_vote = user_question_votes[0] if user_question_votes else None
+  user_question_upvote = user_question_vote if user_question_vote and user_question_vote["type"] == "up" else None
+  user_question_downvote = user_question_vote if user_question_vote and user_question_vote["type"] == "down" else None
 
-    bookmarks_raw = fetch_bookmarks_stats_by_question_ids(question_ids=[id])
-    bookmark_stats = {int(k): v for k, v in bookmarks_raw.items()}
+  stage2_calls = {}
+  if answer_ids:
+    stage2_calls["right_answers"] = ("answer-service", lambda: fetch_right_answers_by_answer_ids(answer_ids=answer_ids, access_token=token))
+    stage2_calls["answer_vote_stats"] = ("interaction-service", lambda: fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=answer_ids))
+    stage2_calls["answer_comments"] = ("interaction-service", lambda: fetch_comments_by_entity_ids(entity="answer", entity_ids=answer_ids))
+    if user_id is not None:
+      stage2_calls["user_answer_votes"] = ("interaction-service", lambda: fetch_votes_by_entity_and_entity_ids_and_user_id(entity="answer", entity_ids=answer_ids, user_id=user_id))
 
-    if current_user:
-      user_bookmark = fetch_bookmark_by_question_and_user_id(question_id=id, user_id=current_user["id"])
-      user_question_vote = fetch_votes_by_entity_and_entity_ids_and_user_id(entity="question", entity_ids=[id], user_id=current_user["id"])
-      user_question_vote = user_question_vote[0] if user_question_vote and len(user_question_vote) > 0 else None
-      user_question_upvote = user_question_vote if user_question_vote and user_question_vote["type"] == "up" else None
-      user_question_downvote = user_question_vote if user_question_vote and user_question_vote["type"] == "down" else None
+  stage2 = fetch_parallel(stage2_calls, errors) if stage2_calls else {}
 
-      if len(answers) > 0:
-        user_answer_votes = fetch_votes_by_entity_and_entity_ids_and_user_id(entity="answer", entity_ids=[answer["id"] for answer in answers], user_id=current_user["id"])
-        for vote in user_answer_votes:
-          eid = int(vote["entity_id"])
-          if vote["type"] == "up":
-            user_answer_upvotes[eid] = vote
-          elif vote["type"] == "down":
-            user_answer_downvotes[eid] = vote
+  right_answers = {int(r["answer_id"]): r for r in stage2.get("right_answers", [])}
+  answer_vote_stats = {int(k): v for k, v in stage2.get("answer_vote_stats", {}).get("answer", {}).items()}
+  answer_comments: list = stage2.get("answer_comments", [])
 
-    question_comments = fetch_comments_by_entity_ids(entity="question", entity_ids=[id])
+  user_answer_upvotes = {answer_id: None for answer_id in answer_ids}
+  user_answer_downvotes = {answer_id: None for answer_id in answer_ids}
+  for vote in stage2.get("user_answer_votes") or []:
+    eid = int(vote["entity_id"])
+    if vote["type"] == "up":
+      user_answer_upvotes[eid] = vote
+    elif vote["type"] == "down":
+      user_answer_downvotes[eid] = vote
 
-    if len(answers) > 0:
-      answer_votes_raw = fetch_votes_stats_by_entity_ids(entity="answer", entity_ids=[answer["id"] for answer in answers])
-      answer_vote_stats = {int(k): v for k, v in answer_votes_raw.get("answer", {}).items()}
-      answer_comments = fetch_comments_by_entity_ids(entity="answer", entity_ids=[answer["id"] for answer in answers])
+  author_ids = {question["author_id"]}
+  author_ids.update(comment["author_id"] for comment in question_comments)
+  author_ids.update(answer["author_id"] for answer in answers)
+  author_ids.update(comment["author_id"] for comment in answer_comments)
 
-  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-    errors.append(f"interaction-service failed: {exc}")
+  stage3 = fetch_parallel({"users": ("user-service", lambda: fetch_users_info_by_user_ids(user_ids=sorted(author_ids)))}, errors)
+  users_info_dict = {user["id"]: user for user in stage3.get("users", [])}
 
-  try:
-    question_users = fetch_users_info_by_user_ids(user_ids=[question["author_id"]])
-    question_users_info_dict = {user["id"]: user for user in question_users}
-    question_comment_users = fetch_users_info_by_user_ids(user_ids=[question_comment["author_id"] for question_comment in question_comments])
-    question_comment_users_info_dict = {user["id"]: user for user in question_comment_users}
+  for answer_comment in answer_comments:
+    answer_comment["author"] = users_info_dict.get(answer_comment["author_id"], default_author)
 
-    if len(answers) > 0:
-      answer_users = fetch_users_info_by_user_ids(user_ids=[answer["author_id"] for answer in answers])
-      answer_users_info_dict = {user["id"]: user for user in answer_users}
-      answer_comment_users = fetch_users_info_by_user_ids(user_ids=[answer_comment["author_id"] for answer_comment in answer_comments])
-      answer_comment_users_info_dict = {user["id"]: user for user in answer_comment_users}
-  except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-    errors.append(f"user-service failed: {exc}")
-
-  if len(answers) > 0:
-    for answer_comment in answer_comments:
-      answer_comment["author"] = answer_comment_users_info_dict.get(answer_comment["author_id"], default_author)
-
-    for answer in answers:
-      answer["vote_stats"] = answer_vote_stats.get(answer["id"], default_vote_stats)
-      answer["author"] = answer_users_info_dict.get(answer["author_id"], default_author)
-      answer["comments"] = [comment for comment in answer_comments if comment["entity_id"] == answer["id"]]
+  for answer in answers:
+    answer["vote_stats"] = answer_vote_stats.get(answer["id"], default_vote_stats)
+    answer["author"] = users_info_dict.get(answer["author_id"], default_author)
+    answer["comments"] = [comment for comment in answer_comments if comment["entity_id"] == answer["id"]]
 
   for question_comment in question_comments:
-    question_comment["author"] = question_comment_users_info_dict.get(question_comment["author_id"], default_author)
-  
+    question_comment["author"] = users_info_dict.get(question_comment["author_id"], default_author)
+
   question["answer_stats"] = answer_stats.get(question["id"], default_answer_stats)
   question["vote_stats"] = vote_stats.get(question["id"], default_vote_stats)
   question["bookmark_stats"] = bookmark_stats.get(question["id"], default_bookmark_stats)
-  question["author"] = question_users_info_dict.get(question["author_id"], default_author)
+  question["author"] = users_info_dict.get(question["author_id"], default_author)
   question["comments"] = question_comments
   question["answers"] = answers
 
   selected_tag_ids = [tag["id"] for tag in question["tags"]]
-  tags_json = json.dumps(fetch_tags())
+  tags_json = json.dumps(stage1.get("tags", []))
 
-  toast = {
-    "type": "success" if not errors else "warning",
-    "message": "Question detail fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
-  }
+  if toast is None:
+    toast = {
+      "type": "success" if not errors else "warning",
+      "message": "Question detail fetched successfully." if not errors else "Partial data: " + " | ".join(errors),
+    }
 
   return templates.TemplateResponse(
     request=request, 
@@ -471,7 +478,7 @@ async def add_question(request: Request):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -528,7 +535,7 @@ async def edit_question(request: Request, id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -546,24 +553,12 @@ async def edit_question(request: Request, id: int):
     input_errors.append("You can only add up to 4 tags")
 
   if input_errors:
-    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
-      "tags_json": json.dumps(fetch_tags()),
-      "toast": {
-        "type": "error",
-        "message": " | ".join(input_errors),
-      },
-    })
+    return render_question_detail_error(request, id, " | ".join(input_errors))
 
   try:
     update_question(id=id, title=title, body=body, tags=tag_ids, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
-      "tags_json": json.dumps(fetch_tags()),
-      "toast": {
-        "type": "error",
-        "message": f"Failed to update question: {exc}",
-      },
-    })
+    return render_question_detail_error(request, id, f"Failed to update question: {exc}")
 
   return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
 
@@ -574,22 +569,13 @@ def remove_question(request: Request, id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   try:
     delete_question(id=id, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(
-      request=request,
-      name="questions/detail.html",
-      context={
-        "toast": {
-          "type": "error",
-          "message": f"Failed to delete question: {exc}",
-        },
-      },
-    )
+    return render_question_detail_error(request, id, f"Failed to delete question: {exc}")
 
   return RedirectResponse(url="/questions", status_code=303)
 
@@ -603,7 +589,7 @@ async def add_question_comment(request: Request, id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -612,26 +598,12 @@ async def add_question_comment(request: Request, id: int):
     input_errors.append("Body is required")
 
   if input_errors:
-    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
-      "toast": {
-        "type": "error",
-        "message": " | ".join(input_errors),
-      }
-    })
+    return render_question_detail_error(request, id, " | ".join(input_errors))
 
   try:
     create_comment(entity="question", entity_id=id, body=body, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(
-      request=request,
-      name="questions/detail.html",
-      context={
-        "toast": {
-          "type": "error",
-          "message": f"Failed to create question comment: {exc}",
-        },
-      },
-    )
+    return render_question_detail_error(request, id, f"Failed to create question comment: {exc}")
 
   return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
 
@@ -743,7 +715,7 @@ async def add_question_answer(request: Request, id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -752,26 +724,12 @@ async def add_question_answer(request: Request, id: int):
     input_errors.append("Body is required")
 
   if input_errors:
-    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
-      "toast": {
-        "type": "error",
-        "message": " | ".join(input_errors),
-      },
-    })
+    return render_question_detail_error(request, id, " | ".join(input_errors))
 
   try:
     create_answer(body=body, question_id=id, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(
-      request=request,
-      name="questions/detail.html",
-      context={
-        "toast": {
-          "type": "error",
-          "message": f"Failed to create question answer: {exc}",
-        },
-      },
-    )
+    return render_question_detail_error(request, id, f"Failed to create question answer: {exc}")
 
   return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
 
@@ -785,7 +743,7 @@ async def update_question_answer(request: Request, id: int, answer_id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -794,26 +752,12 @@ async def update_question_answer(request: Request, id: int, answer_id: int):
     input_errors.append("Body is required")
 
   if input_errors:
-    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
-      "toast": {
-        "type": "error",
-        "message": " | ".join(input_errors),
-      },
-    })
+    return render_question_detail_error(request, id, " | ".join(input_errors))
 
   try:
     update_answer(id=answer_id, body=body, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(
-      request=request,
-      name="questions/detail.html",
-      context={
-        "toast": {
-          "type": "error",
-          "message": f"Failed to update question answer: {exc}",
-        },
-      },
-    )
+    return render_question_detail_error(request, id, f"Failed to update question answer: {exc}")
 
   return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
 
@@ -824,18 +768,13 @@ def delete_question_answer(request: Request, id: int, answer_id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   try:
     delete_answer(id=answer_id, access_token=token)
   except Exception as exc:
-    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
-      "toast": {
-        "type": "error",
-        "message": f"Failed to delete question answer: {exc}",
-      },
-    })
+    return render_question_detail_error(request, id, f"Failed to delete question answer: {exc}")
 
   return RedirectResponse(url=f"/questions/detail/{id}", status_code=303)
 
@@ -849,7 +788,7 @@ async def add_answer_comment(request: Request, id: int):
   if not token:
     return RedirectResponse(
       url=f"/login",
-      status_code=401,
+      status_code=303,
     )
 
   input_errors = []
@@ -858,27 +797,13 @@ async def add_answer_comment(request: Request, id: int):
     input_errors.append("Body is required")
 
   if input_errors:
-    return templates.TemplateResponse(request=request, name="questions/detail.html", context={
-      "toast": {
-        "type": "error",
-        "message": " | ".join(input_errors),
-      }
-    })
+    return render_question_detail_error(request, question_id_for_answer(id), " | ".join(input_errors))
 
   try:
     create_comment(entity="answer", entity_id=id, body=body, access_token=token)
     question_id = fetch_answer_by_id(id)["question_id"]
   except Exception as exc:
-    return templates.TemplateResponse(
-      request=request,
-      name="questions/detail.html",
-      context={
-        "toast": {
-          "type": "error",
-          "message": f"Failed to create answer comment: {exc}",
-        },
-      },
-    )
+    return render_question_detail_error(request, question_id_for_answer(id), f"Failed to create answer comment: {exc}")
 
   return RedirectResponse(url=f"/questions/detail/{question_id}", status_code=303)
 

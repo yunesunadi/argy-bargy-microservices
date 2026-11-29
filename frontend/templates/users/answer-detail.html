@@ -7,6 +7,7 @@
 
 <h4 class="mb-3">Edit Answer</h4>
 
+{% if answer %}
 <div class="mb-3">
   <span class="text-muted">Answer to:</span>
   <a href="/questions/detail/{{ answer.question_id }}#ans{{ answer.id }}" class="text-decoration-none">
@@ -28,5 +29,8 @@
     </form>
   </div>
 </div>
+{% else %}
+<p class="text-muted">This answer is not available. <a href="/users/profile/answers">Back to your answers</a></p>
+{% endif %}
 
 {% endblock %}

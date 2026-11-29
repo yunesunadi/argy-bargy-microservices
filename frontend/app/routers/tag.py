@@ -185,7 +185,7 @@ def get_edit_tag_page(request: Request, id: int):
     })
 
   current_user = get_current_user(request)
-  current_user_id = current_user["id"]
+  current_user_id = current_user["id"] if current_user else None
 
   try:
     tag = fetch_tag(id)

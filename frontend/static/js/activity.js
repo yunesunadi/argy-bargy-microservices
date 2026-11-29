@@ -148,9 +148,21 @@ function initRightAnswers() {
 
       const data = await vote(url);
 
-      if (data) {
-        updateRightAnswerUI(btn, data);
+      if (!data) {
+        alert('Could not update the accepted answer. Please try again.');
+        return;
       }
+
+      if (data.is_accepted) {
+        // Only one answer can be accepted.
+        rightAnswerBtns.forEach(other => {
+          if (other !== btn) {
+            updateRightAnswerUI(other, { is_accepted: false });
+          }
+        });
+      }
+
+      updateRightAnswerUI(btn, data);
     });
   });
 }

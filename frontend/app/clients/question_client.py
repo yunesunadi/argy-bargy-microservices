@@ -1,5 +1,6 @@
 from typing import Any
 import httpx
+from .http import http_client
 from ..config import settings
 
 def fetch_questions(
@@ -18,8 +19,7 @@ def fetch_questions(
   if search != "":
     params["search"] = search
 
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url, params=params)
+  response = http_client.get(url, params=params)
   response.raise_for_status()
   return response.json()
 
@@ -29,16 +29,14 @@ def fetch_questions_count(*, search: str = "") -> int:
   if search != "":
     params["search"] = search
 
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url, params=params)
+  response = http_client.get(url, params=params)
   response.raise_for_status()
   return response.json()
 
 def fetch_questions_by_ids(ids: list[int]) -> list[dict[str, Any]]:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/by_ids"
   params: dict[str, Any] = {"ids": ids}
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url, params=params)
+  response = http_client.get(url, params=params)
   response.raise_for_status()
   return response.json()
 
@@ -61,8 +59,7 @@ def fetch_unanswered_questions(
   
   params["ids"] = ids
 
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url, params=params)
+  response = http_client.get(url, params=params)
   response.raise_for_status()
   return response.json()
 
@@ -76,29 +73,25 @@ def fetch_unanswered_questions_count(
   if search != "":
     params["search"] = search
 
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url, params=params)
+  response = http_client.get(url, params=params)
   response.raise_for_status()
   return response.json()
 
 def fetch_questions_by_author(author_id: int) -> list[dict[str, Any]]:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/author/{author_id}"
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url)
+  response = http_client.get(url)
   response.raise_for_status()
   return response.json()
 
 def fetch_questions_tagged(tag_id: int) -> list[dict[str, Any]]:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/tagged/{tag_id}"
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url)
+  response = http_client.get(url)
   response.raise_for_status()
   return response.json()
 
 def fetch_question_detail(id: int) -> list[dict[str, Any]]:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/{id}"
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url)
+  response = http_client.get(url)
   response.raise_for_status()
   return response.json()
 
@@ -110,15 +103,13 @@ def fetch_tags(
 ) -> list[dict[str, Any]]:
   url = f"{settings.question_service_base_url.rstrip('/')}/tags/"
   params: dict[str, Any] = {"limit": limit, "skip": skip, "search": search}
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url, params=params)
+  response = http_client.get(url, params=params)
   response.raise_for_status()
   return response.json()
 
 def fetch_tag(id: int) -> dict[str, Any]:
   url = f"{settings.question_service_base_url.rstrip('/')}/tags/{id}"
-  with httpx.Client(timeout=5.0) as client:
-    response = client.get(url)
+  response = http_client.get(url)
   response.raise_for_status()
   return response.json()
 
@@ -130,12 +121,11 @@ def create_question(
 ) -> dict[str, Any]:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/"
   headers = {"Authorization": f"Bearer {access_token}"}
-  with httpx.Client(timeout=5.0) as client:
-    response = client.post(
-      url,
-      json={"title": title, "body": body, "tags": tags},
-      headers=headers,
-    )
+  response = http_client.post(
+    url,
+    json={"title": title, "body": body, "tags": tags},
+    headers=headers,
+  )
   response.raise_for_status()
   return response.json()
 
@@ -148,8 +138,7 @@ def update_question(
 ) -> dict[str, Any]:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/{id}"
   headers = {"Authorization": f"Bearer {access_token}"}
-  with httpx.Client(timeout=5.0) as client:
-    response = client.put(url, json={"title": title, "body": body, "tags": tags}, headers=headers)
+  response = http_client.put(url, json={"title": title, "body": body, "tags": tags}, headers=headers)
   response.raise_for_status()
   return response.json()
 
@@ -159,8 +148,7 @@ def delete_question(
 ) -> int:
   url = f"{settings.question_service_base_url.rstrip('/')}/questions/{id}"
   headers = {"Authorization": f"Bearer {access_token}"}
-  with httpx.Client(timeout=5.0) as client:
-    response = client.delete(url, headers=headers)
+  response = http_client.delete(url, headers=headers)
   response.raise_for_status()
   return response.status_code
 
@@ -171,8 +159,7 @@ def create_tag(
 ) -> dict[str, Any]:
   url = f"{settings.question_service_base_url.rstrip('/')}/tags/"
   headers = {"Authorization": f"Bearer {access_token}"}
-  with httpx.Client(timeout=5.0) as client:
-    response = client.post(url, json={"name": name, "description": description}, headers=headers)
+  response = http_client.post(url, json={"name": name, "description": description}, headers=headers)
   response.raise_for_status()
   return response.json()
 
@@ -183,7 +170,6 @@ def update_tag(
 ) -> dict[str, Any]:
   url = f"{settings.question_service_base_url.rstrip('/')}/tags/{id}"
   headers = {"Authorization": f"Bearer {access_token}"}
-  with httpx.Client(timeout=5.0) as client:
-    response = client.put(url, json={"description": description}, headers=headers)
+  response = http_client.put(url, json={"description": description}, headers=headers)
   response.raise_for_status()
   return response.json()

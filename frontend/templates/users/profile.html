@@ -76,7 +76,7 @@
 {% set active_tab = 'summary' %}
 {% include '_content_tabs.html' %}
 
-{% set base_url = '/user' if is_own_profile else '/users/view/' ~ user.id %}
+{% set base_url = '/users/profile' if is_own_profile else '/users/view/' ~ user.id %}
 
 <div class="row">
   <!-- Questions -->
