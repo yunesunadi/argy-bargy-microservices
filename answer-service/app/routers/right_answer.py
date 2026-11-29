@@ -4,7 +4,7 @@ from typing import List, Optional, Dict
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
-from ..clients.user_client import fetch_user
+from ..clients.question_client import fetch_question
 
 router = APIRouter(prefix="/right_answers", tags=['Right Answers'])
 
@@ -23,16 +23,30 @@ def get_right_answers_by_user_id(user_id: int, db: Session = Depends(get_db)):
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.RightAnswer)
 def create_right_answer(payload: schemas.RightAnswerCreate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
-  fetch_user(user_id)
   answer_id = payload.answer_id
 
   answer = db.query(models.Answer).filter(models.Answer.id == answer_id).first()
   if not answer:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Answer with id {answer_id} not found")
 
-  right_answer = db.query(models.RightAnswer).filter(models.RightAnswer.answer_id == answer_id).first()
-  if right_answer:
-    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Right answer with id {answer_id} already exists")
+  question = fetch_question(answer.question_id)
+  if question["author_id"] != user_id:
+    raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only the question's author can accept an answer")
+
+  db.query(models.Answer).filter(models.Answer.question_id == answer.question_id).with_for_update().all()
+
+  previous = (
+    db.query(models.RightAnswer)
+      .join(models.Answer, models.Answer.id == models.RightAnswer.answer_id)
+      .filter(models.Answer.question_id == answer.question_id)
+      .all()
+  )
+
+  if any(right_answer.answer_id == answer_id for right_answer in previous):
+    raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=f"Answer {answer_id} is already the accepted answer")
+
+  if previous:
+    db.query(models.RightAnswer).filter(models.RightAnswer.id.in_([r.id for r in previous])).delete(synchronize_session=False)
 
   new_right_answer = models.RightAnswer(answer_id=answer_id, user_id=user_id)
 
@@ -44,7 +58,6 @@ def create_right_answer(payload: schemas.RightAnswerCreate, db: Session = Depend
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_right_answer(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
-  fetch_user(user_id)
 
   right_answer = db.query(models.RightAnswer).filter(models.RightAnswer.id == id, models.RightAnswer.user_id == user_id).first()
   

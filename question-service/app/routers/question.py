@@ -1,10 +1,10 @@
-from fastapi import Query, Response, status, HTTPException, Depends, APIRouter
+from fastapi import BackgroundTasks, Query, Response, status, HTTPException, Depends, APIRouter
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
-from ..clients.user_client import fetch_user
+from ..clients.cleanup_client import cleanup_question_data
 from ..routers.tag import get_tags_for_question
 
 router = APIRouter(prefix="/questions", tags=['Questions'])
@@ -129,7 +129,6 @@ def get_question(id: int, db: Session = Depends(get_db)):
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.QuestionResponse)
 def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
   new_question = models.Question(author_id=author_id, **question.model_dump())
 
   db.add(new_question)
@@ -140,7 +139,6 @@ def create_question(question: schemas.QuestionCreate, db: Session = Depends(get_
 
 @router.put("/{id}", response_model=schemas.QuestionResponse)
 def update_question(id: int, updated_question: schemas.QuestionUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
   question_query = db.query(models.Question).filter(models.Question.id == id)
 
   question = question_query.first()
@@ -159,8 +157,7 @@ def update_question(id: int, updated_question: schemas.QuestionUpdate, db: Sessi
 
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_question(id: int, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
+def delete_question(id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
   question_query = db.query(models.Question).filter(models.Question.id == id)
 
   question = question_query.first()
@@ -173,5 +170,7 @@ def delete_question(id: int, db: Session = Depends(get_db), author_id: int = Dep
 
   question_query.delete(synchronize_session=False)
   db.commit()
+
+  background_tasks.add_task(cleanup_question_data, id)
 
   return Response(status_code=status.HTTP_204_NO_CONTENT)

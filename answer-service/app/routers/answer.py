@@ -1,10 +1,11 @@
-from fastapi import Response, status, HTTPException, Depends, APIRouter, Query
+from fastapi import BackgroundTasks, Response, status, HTTPException, Depends, APIRouter, Query
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
-from ..clients.user_client import fetch_user
+from ..clients.question_client import question_exists, question_still_exists
+from ..clients.interaction_client import cleanup_answer_interactions
 
 router = APIRouter(prefix="/answers", tags=['Answers'])
 
@@ -85,18 +86,26 @@ def get_answer(id: int, db: Session = Depends(get_db)):
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Answer)
 def create_answer(answer: schemas.AnswerCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
+  question_not_found = HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Question with id {answer.question_id} does not exist")
+
+  if not question_exists(answer.question_id):
+    raise question_not_found
+
   new_answer = models.Answer(author_id=author_id, **answer.model_dump())
 
   db.add(new_answer)
   db.commit()
   db.refresh(new_answer)
 
+  if not question_still_exists(answer.question_id):
+    db.delete(new_answer)
+    db.commit()
+    raise question_not_found
+
   return new_answer
 
 @router.put("/{id}", response_model=schemas.Answer)
 def update_answer(id: int, updated_answer: schemas.AnswerUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
   answer_query = db.query(models.Answer).filter(models.Answer.id == id)
 
   answer = answer_query.first()
@@ -113,10 +122,24 @@ def update_answer(id: int, updated_answer: schemas.AnswerUpdate, db: Session = D
 
   return answer_query.first()
 
+@router.delete("/cleanup/by_question/{question_id}", status_code=status.HTTP_204_NO_CONTENT)
+def cleanup_answers_by_question(question_id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+  if question_exists(question_id):
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Question {question_id} still exists")
+
+  answer_query = db.query(models.Answer).filter(models.Answer.question_id == question_id)
+  answer_ids = [answer.id for answer in answer_query.all()]
+
+  if answer_ids:
+    db.query(models.RightAnswer).filter(models.RightAnswer.answer_id.in_(answer_ids)).delete(synchronize_session=False)
+    answer_query.delete(synchronize_session=False)
+    db.commit()
+    background_tasks.add_task(cleanup_answer_interactions, answer_ids)
+
+  return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_answer(id: int, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
+def delete_answer(id: int, background_tasks: BackgroundTasks, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
   answer_query = db.query(models.Answer).filter(models.Answer.id == id)
 
   answer = answer_query.first()
@@ -129,5 +152,7 @@ def delete_answer(id: int, db: Session = Depends(get_db), author_id: int = Depen
 
   answer_query.delete(synchronize_session=False)
   db.commit()
+
+  background_tasks.add_task(cleanup_answer_interactions, [id])
 
   return Response(status_code=status.HTTP_204_NO_CONTENT)

@@ -15,9 +15,13 @@ def credentials_exception() -> HTTPException:
     headers={"WWW-Authenticate": "Bearer"},
   )
 
+ALGORITHM = "RS256"
+TOKEN_ISSUER = "argy-bargy-user-service"
+PUBLIC_KEY = settings.jwt_public_key.replace("\\n", "\n")
+
 def verify_access_token(token: str) -> int:
   try:
-    payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
+    payload = jwt.decode(token, PUBLIC_KEY, algorithms=[ALGORITHM], issuer=TOKEN_ISSUER)
     raw = payload.get("user_id")
     if raw is None:
       raise credentials_exception()

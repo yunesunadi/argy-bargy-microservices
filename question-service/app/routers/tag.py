@@ -5,7 +5,6 @@ from sqlalchemy import func
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
-from ..clients.user_client import fetch_user
 
 router = APIRouter(prefix="/tags", tags=['Tags'])
 
@@ -29,7 +28,6 @@ def get_tags(
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Tag)
 def create_tag(tag: schemas.TagCreate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
-  fetch_user(user_id)
   new_tag = models.Tag(user_id=user_id, **tag.model_dump())
 
   db.add(new_tag)
@@ -50,7 +48,6 @@ def get_tag(id: int, db: Session = Depends(get_db)):
 
 @router.put("/{id}", response_model=schemas.Tag)
 def update_tag(id: int, updated_tag: schemas.TagUpdate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
-  fetch_user(user_id)
   tag_query = db.query(models.Tag).filter(models.Tag.id == id)
 
   tag = tag_query.first()
