@@ -1,10 +1,12 @@
 from fastapi import Response, status, HTTPException, Depends, APIRouter, Query
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from typing import List, Optional, Dict
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
-from ..clients.user_client import fetch_user
+from ..enums import EntityType
+from ..clients.content_client import ensure_entity_exists, entity_still_exists, entity_not_found
 
 router = APIRouter(prefix="/bookmarks", tags=['Bookmarks'])
 
@@ -26,7 +28,6 @@ def get_bookmarks_stats_by_question_ids(question_ids: List[int] = Query(default=
 
 @router.get("/question_and_user_id", response_model=Optional[schemas.Bookmark])
 def get_bookmark_by_question_and_user_id(question_id: int, user_id: int, db: Session = Depends(get_db)):
-  fetch_user(user_id)
   bookmark = db.query(models.Bookmark).filter(models.Bookmark.question_id == question_id, models.Bookmark.user_id == user_id).first()
   return bookmark
 
@@ -37,25 +38,33 @@ def get_bookmark_by_user_id(user_id: int, db: Session = Depends(get_db)):
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Bookmark)
 def create_bookmark(payload: schemas.BookmarkCreate, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
-  fetch_user(user_id)
   question_id = payload.question_id
+  ensure_entity_exists(EntityType.QUESTION, question_id)
 
   bookmark = db.query(models.Bookmark).filter(models.Bookmark.question_id == question_id, models.Bookmark.user_id == user_id).first()
 
   if bookmark:
-    raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Bookmark with question id {question_id} and user id {user_id} already exists")
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Bookmark with question id {question_id} and user id {user_id} already exists")
 
   new_bookmark = models.Bookmark(question_id=question_id, user_id=user_id)
 
   db.add(new_bookmark)
-  db.commit()
+  try:
+    db.commit()
+  except IntegrityError:
+    db.rollback()
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"Bookmark with question id {question_id} and user id {user_id} already exists")
   db.refresh(new_bookmark)
+
+  if not entity_still_exists(EntityType.QUESTION, question_id):
+    db.delete(new_bookmark)
+    db.commit()
+    raise entity_not_found(EntityType.QUESTION, question_id)
 
   return new_bookmark
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_bookmark(id: int, db: Session = Depends(get_db), user_id: int = Depends(get_current_user_id)):
-  fetch_user(user_id)
 
   bookmark = db.query(models.Bookmark).filter(models.Bookmark.id == id, models.Bookmark.user_id == user_id).first()
   

@@ -4,8 +4,8 @@ from typing import List, Optional, Dict
 from .. import models, schemas
 from ..database import get_db
 from ..oauth2 import get_current_user_id
-from ..clients.user_client import fetch_user
 from ..enums import EntityType
+from ..clients.content_client import ensure_entity_exists, entity_still_exists, entity_not_found
 
 router = APIRouter(prefix="/comments", tags=['Comments'])
 
@@ -47,18 +47,23 @@ def get_comment(id: int, db: Session = Depends(get_db)):
 
 @router.post("/", status_code=status.HTTP_201_CREATED, response_model=schemas.Comment)
 def create_comment(comment: schemas.CommentCreate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
+  ensure_entity_exists(comment.entity, comment.entity_id)
+
   new_comment = models.Comment(author_id=author_id, **comment.model_dump())
 
   db.add(new_comment)
   db.commit()
   db.refresh(new_comment)
 
+  if not entity_still_exists(comment.entity, comment.entity_id):
+    db.delete(new_comment)
+    db.commit()
+    raise entity_not_found(comment.entity, comment.entity_id)
+
   return new_comment
 
 @router.put("/{id}", response_model=schemas.Comment)
 def update_comment(id: int, updated_comment: schemas.CommentUpdate, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
   comment_query = db.query(models.Comment).filter(models.Comment.id == id)
   comment = comment_query.first()
 
@@ -77,7 +82,6 @@ def update_comment(id: int, updated_comment: schemas.CommentUpdate, db: Session 
 
 @router.delete("/{id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_comment(id: int, db: Session = Depends(get_db), author_id: int = Depends(get_current_user_id)):
-  fetch_user(author_id)
   comment_query = db.query(models.Comment).filter(models.Comment.id == id)
 
   comment = comment_query.first()

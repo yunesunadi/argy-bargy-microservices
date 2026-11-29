@@ -6,10 +6,12 @@ class Settings(BaseSettings):
   database_password: str
   database_name: str
   database_username: str
-  secret_key: str
-  algorithm: str
+  database_sslmode: str = "require"
+  jwt_public_key: str
 
   user_service_base_url: str = "http://127.0.0.1:8001"
+  question_service_base_url: str = "http://127.0.0.1:8000"
+  answer_service_base_url: str = "http://127.0.0.1:8002"
 
   class Config:
     env_file = ".env"

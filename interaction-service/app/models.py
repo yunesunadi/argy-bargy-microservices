@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, ForeignKey, Text, String, Enum
+from sqlalchemy import Column, Integer, ForeignKey, Text, String, Enum, UniqueConstraint
 from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.sql.expression import text
 from sqlalchemy.sql.sqltypes import TIMESTAMP
@@ -9,6 +9,7 @@ from .enums import EntityType, VoteType
 
 class Bookmark(Base):
   __tablename__ = "bookmarks"
+  __table_args__ = (UniqueConstraint("question_id", "user_id", name="uq_bookmarks_question_id_user_id"),)
 
   id = Column(Integer, primary_key=True, nullable=False)
   question_id = Column(Integer, nullable=False)
@@ -29,6 +30,7 @@ class Comment(Base):
 
 class Vote(Base):
   __tablename__ = "votes"
+  __table_args__ = (UniqueConstraint("entity", "entity_id", "user_id", name="uq_votes_entity_entity_id_user_id"),)
 
   id = Column(Integer, primary_key=True, nullable=False)
   entity = Column(Enum(EntityType, name='entity_type'), nullable=False)
