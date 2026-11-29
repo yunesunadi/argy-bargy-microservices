@@ -1,5 +1,6 @@
 from fastapi import status, HTTPException, Depends, APIRouter, Query
 from typing import List, Optional
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
@@ -57,7 +58,7 @@ def update_user(user_data: schemas.UserUpdate, db: Session = Depends(get_db), cu
   if not user:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"User with id: {current_user.id} does not exist")
 
-  user_query.update(user_data.model_dump(), synchronize_session=False)
+  user_query.update(user_data.model_dump(exclude_unset=True), synchronize_session=False)
   db.commit()
 
   return user_query.first()
@@ -70,8 +71,16 @@ def update_user(user_data: schemas.UserUpdateEmail, db: Session = Depends(get_db
   if not user:
     raise HTTPException(status_code=status.HTTP_404_NOT_FOUND,detail="User not found")
 
+  email_taken = db.query(models.User).filter(models.User.email == user_data.email, models.User.id != user.id).first()
+  if email_taken:
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered")
+
   user.email = user_data.email
-  db.commit()
+  try:
+    db.commit()
+  except IntegrityError:
+    db.rollback()
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered")
   db.refresh(user)
   return user
 

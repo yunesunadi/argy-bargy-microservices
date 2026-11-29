@@ -6,8 +6,8 @@ class Settings(BaseSettings):
   database_password: str
   database_name: str
   database_username: str
-  secret_key: str
-  algorithm: str
+  database_sslmode: str = "require"
+  jwt_private_key: str
   access_token_expire_minutes: int
 
   class Config:

@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, status, HTTPException
 from fastapi.security.oauth2 import OAuth2PasswordRequestForm
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from ..database import get_db
 from .. import schemas, models, utils, oauth2
@@ -27,13 +28,19 @@ def login(user_credentials: OAuth2PasswordRequestForm = Depends(), db: Session =
 
 @router.post("/register", status_code=status.HTTP_201_CREATED, response_model=schemas.Token)
 def register(user: schemas.UserCreate, db: Session = Depends(get_db)):
-  
+  if db.query(models.User).filter(models.User.email == user.email).first():
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered")
+
   hashed_password = utils.hash(user.password)
   user.password = hashed_password
 
   new_user = models.User(**user.model_dump())
   db.add(new_user)
-  db.commit()
+  try:
+    db.commit()
+  except IntegrityError:
+    db.rollback()
+    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email is already registered")
   db.refresh(new_user)
 
   access_token = oauth2.create_access_token(data={"user_id": new_user.id})

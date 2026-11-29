@@ -1,4 +1,4 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 from datetime import datetime
 from pydantic import EmailStr
 from typing import Optional
@@ -54,6 +54,13 @@ class UserUpdate(BaseModel):
   website: Optional[str] = None
   x: Optional[str] = None
   github: Optional[str] = None
+
+  @field_validator("name")
+  @classmethod
+  def name_not_blank(cls, value: Optional[str]) -> str:
+    if value is None or not value.strip():
+      raise ValueError("name must not be empty")
+    return value.strip()
 
 class UserUpdateEmail(BaseModel):
   email: EmailStr
